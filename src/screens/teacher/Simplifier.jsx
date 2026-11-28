@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore, useT, actions, getState } from '../../store.js';
 import { iconFor, EXAMPLES, detectLang } from '../../simplifier.js';
 import { aiSimplify } from '../../ai.js';
-import { cap } from '../../cap.js';
+import { getRecognizer } from '../../speech.js';
 import { Avatar, IconPicker, Modal, Toggle, fmtTime } from '../../components.jsx';
 
 const LS_ICON = { pictures: '🖼️', video: '🎬', flashcards: '🃏' };
@@ -25,7 +25,7 @@ export default function Simplifier({ studentId }) {
   const students = useStore((s) => s.students);
   const settings = useStore((s) => s.meta.settings);
   const history = useStore((s) => s.instructions.slice(-6).reverse());
-  const [to, setTo] = useState(studentId ? [studentId] : []);
+  const [to, setTo] = useState(() => getState().students.map((s) => s.id)); // whole class by default
   const [text, setText] = useState('');
   const [groups, setGroups] = useState(null); // [{key, studentIds, lang, level, style, steps, by}]
   const [busy, setBusy] = useState(false);
@@ -82,6 +82,7 @@ export default function Simplifier({ studentId }) {
         settings={settings}
         onCaptured={(instruction) => { setText(instruction); run(instruction, to, autoSend); }}
         disabled={!to.length}
+        busy={busy}
       />
 
       <div className="card">
@@ -173,15 +174,19 @@ export default function Simplifier({ studentId }) {
 }
 
 /**
- * Hands-free capture: listens continuously; the start keyword begins recording the instruction,
- * the stop keyword ends it and hands the text over. No audio is kept, only the words.
+ * Hands-free capture: the teacher chooses a start word and a stop word (asked every time she
+ * starts listening). Saying the start word begins recording the instruction; the stop word ends
+ * it and hands the text to the AI. No audio is kept, only the words.
  */
-function VoiceCapture({ settings, onCaptured, disabled }) {
+function VoiceCapture({ settings, onCaptured, disabled, busy }) {
   const { t, lang } = useT();
-  const [dict, setDict] = useState(undefined);
+  const [rec, setRec] = useState(undefined);
   const [state, setState_] = useState('idle'); // idle | waiting | recording
   const [partial, setPartial] = useState('');
   const [captured, setCaptured] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [words, setWords] = useState({ start: '', stop: '' });
+  const [err, setErr] = useState('');
   const mode = useRef('idle');
   const buf = useRef('');
   const startKw = settings.startKeyword?.[lang] || '';
@@ -190,42 +195,7 @@ function VoiceCapture({ settings, onCaptured, disabled }) {
   kwRef.current = { startKw, stopKw };
   const capRef = useRef(onCaptured);
   capRef.current = onCaptured;
-
   const setMode = (m) => { mode.current = m; setState_(m); };
-
-  useEffect(() => {
-    let offs = [];
-    cap('dictation').then((d) => {
-      setDict(d);
-      if (!d) return;
-      offs = [
-        d.onPartial(({ text }) => setPartial(text)),
-        d.onFinal(({ text }) => {
-          setPartial('');
-          const words = text.split(/\s+/).filter(Boolean);
-          const { startKw: sk, stopKw: ek } = kwRef.current;
-          if (mode.current === 'waiting') {
-            const i = findPhrase(words, sk);
-            if (i < 0) return;
-            setMode('recording');
-            buf.current = '';
-            const rest = words.slice(i + kwLen(sk));
-            const j = findPhrase(rest, ek);
-            if (j >= 0) { finish(rest.slice(0, j).join(' ')); return; }
-            buf.current = rest.join(' ');
-            setCaptured(buf.current);
-          } else if (mode.current === 'recording') {
-            const j = findPhrase(words, ek);
-            if (j >= 0) { finish(`${buf.current} ${words.slice(0, j).join(' ')}`); return; }
-            buf.current = `${buf.current} ${text}`.trim();
-            setCaptured(buf.current);
-          }
-        }),
-        d.onState(({ state: st }) => { if (st === 'idle' && mode.current !== 'idle') setMode('idle'); }),
-      ];
-    });
-    return () => offs.forEach((f) => f && f());
-  }, []);
 
   const finish = (instruction) => {
     const txt = instruction.trim();
@@ -235,40 +205,98 @@ function VoiceCapture({ settings, onCaptured, disabled }) {
     if (txt) capRef.current(txt);
   };
 
-  const start = () => {
-    if (!dict) return;
+  useEffect(() => {
+    let offs = [];
+    getRecognizer().then((r) => {
+      setRec(r);
+      if (!r) return;
+      offs = [
+        r.onPartial((text) => setPartial(text)),
+        r.onFinal((text) => {
+          setPartial('');
+          const ws = text.split(/\s+/).filter(Boolean);
+          const { startKw: sk, stopKw: ek } = kwRef.current;
+          if (mode.current === 'waiting') {
+            const i = findPhrase(ws, sk);
+            if (i < 0) return;
+            setMode('recording');
+            const rest = ws.slice(i + kwLen(sk));
+            const j = findPhrase(rest, ek);
+            if (j >= 0) { finish(rest.slice(0, j).join(' ')); return; }
+            buf.current = rest.join(' ');
+            setCaptured(buf.current);
+          } else if (mode.current === 'recording') {
+            const j = findPhrase(ws, ek);
+            if (j >= 0) { finish(`${buf.current} ${ws.slice(0, j).join(' ')}`); return; }
+            buf.current = `${buf.current} ${text}`.trim();
+            setCaptured(buf.current);
+          }
+        }),
+        r.onState((st) => { if (st === 'idle' && mode.current !== 'idle') setMode('idle'); }),
+      ];
+    });
+    return () => offs.forEach((f) => f && f());
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ask = () => { setWords({ start: startKw, stop: stopKw }); setErr(''); setAsking(true); };
+  const saveAndListen = () => {
+    const a = words.start.trim(), b = words.stop.trim();
+    if (!a || !b) return;
+    if (norm(a) === norm(b)) { setErr(t('wordsDiffer')); return; }
+    actions.updateSettings({ startKeyword: { ...settings.startKeyword, [lang]: a }, stopKeyword: { ...settings.stopKeyword, [lang]: b } });
+    kwRef.current = { startKw: a, stopKw: b };
+    setAsking(false);
     setMode('waiting');
     setCaptured('');
-    dict.start({ language: lang }).catch(() => setMode('idle'));
+    // Start right inside this click: the microphone permission needs the teacher's gesture.
+    Promise.resolve(rec.start(lang)).catch(() => setMode('idle'));
   };
-  const stop = () => { setMode('idle'); dict?.stop().catch(() => {}); };
+  const stop = () => { setMode('idle'); Promise.resolve(rec?.stop()).catch(() => {}); };
 
   return (
     <div className="card voice-card">
       <div className="section-title" style={{ marginTop: 0 }}>🎙️ {t('voiceCapture')}</div>
-      <div className="row wrap small" style={{ marginBottom: 10, gap: 8 }}>
-        <span className="pill ok">▶ {t('startKeyword')}: «{startKw}»</span>
-        <span className="pill warn">⏹ {t('stopKeyword')}: «{stopKw}»</span>
-      </div>
-      {dict === null && <div className="warn-box">{t('micUnavailable')}</div>}
-      {dict && (
+      <div className="small muted" style={{ marginBottom: 10 }}>{t('wordsHint')}</div>
+      {startKw && stopKw && (
+        <div className="row wrap small" style={{ marginBottom: 10, gap: 8 }}>
+          <span className="pill ok">▶ {t('startKeyword')}: «{startKw}»</span>
+          <span className="pill warn">⏹ {t('stopKeyword')}: «{stopKw}»</span>
+        </div>
+      )}
+      {rec === null && <div className="warn-box">{t('micUnavailable')}</div>}
+      {rec && (
         <>
           {state === 'idle' ? (
-            <button className="btn primary block lg" onClick={start} disabled={disabled}>🎙️ {t('listen')}</button>
+            <button className="btn primary block lg" onClick={ask} disabled={disabled}>🎙️ {t('listen')}</button>
           ) : (
             <button className="btn block lg" onClick={stop}>⏹ {t('stopListening')}</button>
           )}
           {state !== 'idle' && (
             <div className={`voice-status ${state}`}>
-              {state === 'waiting' ? `👂 ${t('waitingKeyword')}` : t('recording')}
+              {state === 'waiting' ? `👂 ${t('waitingKeyword')} «${startKw}»` : `${t('recording')} «${stopKw}»`}
               {partial && <div className="small muted" style={{ marginTop: 4 }}>… {partial}</div>}
             </div>
           )}
           {captured && <div className="voice-captured">“{captured}”</div>}
+          {busy && <div className="voice-status">✨ {t('processing')}</div>}
           {state === 'recording' && (
             <button className="btn block" style={{ marginTop: 8 }} onClick={() => finish(buf.current)}>✅ {lang === 'ar' ? 'إنهاء التعليمة الآن' : 'End instruction now'}</button>
           )}
         </>
+      )}
+
+      {asking && (
+        <Modal onClose={() => setAsking(false)}>
+          <h2>🎙️ {t('wordsTitle')}</h2>
+          <div className="info-box small">{t('wordsHint')}</div>
+          <label className="field"><span>▶ {t('startKeyword')}</span>
+            <input id="w-start" className="input words-big" autoFocus value={words.start} onChange={(e) => setWords({ ...words, start: e.target.value })} placeholder={lang === 'ar' ? 'مثال: ابدأ يا خطواتي' : 'e.g. steps start'} /></label>
+          <label className="field"><span>⏹ {t('stopKeyword')}</span>
+            <input id="w-stop" className="input words-big" value={words.stop} onChange={(e) => setWords({ ...words, stop: e.target.value })} placeholder={lang === 'ar' ? 'مثال: انتهت التعليمات' : 'e.g. steps done'} /></label>
+          {err && <div className="warn-box">{err}</div>}
+          <button className="btn primary block lg" disabled={!words.start.trim() || !words.stop.trim()} onClick={saveAndListen}>🎙️ {t('saveAndListen')}</button>
+          <button className="btn block" style={{ marginTop: 8 }} onClick={() => setAsking(false)}>{t('cancel')}</button>
+        </Modal>
       )}
     </div>
   );

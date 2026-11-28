@@ -23,6 +23,17 @@ export default function StudentApp({ studentId }) {
   const [tab, setTab] = useState('talk');
   const [timer, setTimer] = useState(null); // { min, purpose }
   const [modalOpen, setModalOpen] = useState(false);
+  const [cheer, setCheer] = useState(null); // { text, emoji, next }
+  const doAction = (action) => {
+    if (action === 'breathe') { setTimer({ breathe: true }); setTab('calm'); }
+    else if (action === 'break') { setTimer({ min: 5, purpose: 'break' }); setTab('calm'); }
+    else if (action === 'quiet') { setTimer({ min: 3, purpose: 'calm' }); setTab('calm'); }
+  };
+  const celebrate = (activity, items) => {
+    const done = items.filter((i) => i.status === 'done').length + 1;
+    const next = items.find((i) => i.status !== 'done' && i.uid !== activity.uid);
+    setCheer({ ...praise(activity, done, items.length, student, lang), next });
+  };
   const exit = useHold(() => actions.logout());
   useTheme(student?.color, student?.lowStim);
 
@@ -53,8 +64,8 @@ export default function StudentApp({ studentId }) {
       </header>
 
       <main className="content" style={{ paddingBottom: 130 }}>
-        {tab === 'talk' && <Talk student={student} say={say} aiOn={settings.aiReplies} onModal={setModalOpen} />}
-        {tab === 'day' && <MyDay student={student} say={say} style={style} />}
+        {tab === 'talk' && <Talk student={student} say={say} aiOn={settings.aiReplies} onModal={setModalOpen} onAction={doAction} />}
+        {tab === 'day' && <MyDay student={student} say={say} style={style} onDone={celebrate} />}
         {tab === 'steps' && <MySteps student={student} instr={instr} say={say} style={style} />}
         {tab === 'calm' && <Calm student={student} say={say} auto={timer} onAutoUsed={() => setTimer(null)} />}
       </main>
@@ -63,7 +74,7 @@ export default function StudentApp({ studentId }) {
         <button className={`s-tab ${tab === 'talk' ? 'active' : ''}`} onClick={() => setTab('talk')}><span className="ic">💬</span>{t('talk')}</button>
         <button className={`s-tab ${tab === 'day' ? 'active' : ''}`} onClick={() => setTab('day')}><span className="ic">🗓️</span>{t('myDay')}</button>
         <button className={`s-tab ${tab === 'steps' ? 'active' : ''}`} onClick={() => setTab('steps')}>
-          <span className="ic">👣</span>{t('mySteps')}
+          <span className="ic">📝</span>{t('myTask')}
           {stepsLeft > 0 && <span className="badge">{stepsLeft}</span>}
         </button>
         <button className={`s-tab ${tab === 'calm' ? 'active' : ''}`} onClick={() => setTab('calm')}><span className="ic">🌿</span>{t('calm')}</button>
@@ -74,13 +85,14 @@ export default function StudentApp({ studentId }) {
       ) : pendingChange ? (
         <ChangeNotice change={pendingChange} student={student} say={say} onOk={() => { actions.ackChange(pendingChange.id); setTab('day'); }} />
       ) : pendingReply && !modalOpen ? (
-        <ReplyNotice req={pendingReply} say={say} onTimer={(m) => { actions.ackReply(pendingReply.id); setTimer({ min: m, purpose: 'break' }); setTab('calm'); }} />
+        <ReplyNotice req={pendingReply} say={say} onAction={(a) => { actions.ackReply(pendingReply.id); doAction(a); }} onTimer={(m) => { actions.ackReply(pendingReply.id); setTimer({ min: m, purpose: 'break' }); setTab('calm'); }} />
       ) : null}
+      {cheer && <Cheer cheer={cheer} say={say} onClose={() => setCheer(null)} />}
     </div>
   );
 }
 
-function Talk({ student, say, aiOn, onModal }) {
+function Talk({ student, say, aiOn, onModal, onAction }) {
   const { lang } = useT();
   const cards = useStore((s) => s.cards);
   const [sent, setSent] = useState(null); // { card, reqId }
@@ -117,57 +129,116 @@ function Talk({ student, say, aiOn, onModal }) {
           </div>
         </section>
       ))}
-      {sent && <SentConfirm sent={sent} student={student} aiOn={aiOn} say={say} onClose={() => { setSent(null); onModal(false); }} />}
+      {sent && <SentConfirm sent={sent} student={student} aiOn={aiOn} say={say} onAction={onAction} onClose={() => { setSent(null); onModal(false); }} />}
     </>
   );
 }
 
-function SentConfirm({ sent, student, aiOn, say, onClose }) {
+function SentConfirm({ sent, student, aiOn, say, onClose, onAction }) {
   const { t, L, lang } = useT();
   const req = useStore((s) => s.requests.find((r) => r.id === sent.reqId));
   const reply = req?.reply;
   const spoken = useRef(false);
   useEffect(() => {
-    if (reply && !spoken.current) { spoken.current = true; setTimeout(() => say(L(reply.text)), 900); }
+    if (reply && !spoken.current) {
+      spoken.current = true;
+      setTimeout(() => say([L(reply.text), ...(reply.steps || []).map((x) => L(x.text))].join('. ')), 700);
+    }
   }, [reply]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => { if (reply && !reply.timer) actions.ackReply(sent.reqId); onClose(); };
   return (
     <Modal onClose={close}>
       <div className="big-confirm">
-        <Sym item={sent.card} />
-        <div className="label">{cardLabel(sent.card.label, lang, student)}</div>
-        <div className="sent">✅ {t('sentToTeacher')}</div>
+        <div className="chosen"><Sym item={sent.card} /><span>{cardLabel(sent.card.label, lang, student)}</span></div>
+        {!aiOn && <div className="sent">✅ {t('sentToTeacher')}</div>}
         {reply ? (
-          <div className="reply-card">
-            <Sym item={{ emoji: reply.emoji }} />
-            <div className="grow" style={{ textAlign: 'start' }}>
-              <div className="small muted" style={{ fontWeight: 800 }}>{reply.by === 'teacher' || !reply.by ? `👩‍🏫 ${t('teacherSays')}` : `🤖 ${t('assistantSays')}`}</div>
-              <div style={{ fontSize: 22, fontWeight: 800 }}>{L(reply.text)}</div>
-            </div>
-          </div>
-        ) : aiOn ? <div className="muted" style={{ marginBottom: 14 }}>🤖 {t('aiThinking')}</div> : null}
-        <button className="btn primary lg block" onClick={close}>{t('ok')}</button>
+          <ReplyBody reply={reply} onAction={(a) => { actions.ackReply(sent.reqId); onClose(); onAction(a); }} />
+        ) : aiOn ? <div className="thinking">🤖 {t('aiThinking')}</div> : null}
+        <button className="btn lg block" style={{ marginTop: 12 }} onClick={close}>{t('ok')}</button>
       </div>
     </Modal>
   );
 }
 
-function ReplyNotice({ req, say, onTimer }) {
+/** What the helper (or teacher) says: one sentence, up to 3 tiny steps, and one action button. */
+function ReplyBody({ reply, onAction }) {
   const { t, L } = useT();
-  const text = L(req.reply.text);
-  useEffect(() => { say(text); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const byTeacher = req.reply.by === 'teacher' || !req.reply.by;
+  const byTeacher = reply.by === 'teacher' || !reply.by;
+  const ACTION = { breathe: ['🌬️', 'actBreathe'], break: ['⏳', 'actBreak'], quiet: ['🛋️', 'actQuiet'], raise_hand: ['🙋', 'actRaiseHand'] };
+  const act = ACTION[reply.action];
+  return (
+    <div className="reply-body">
+      <div className="who">{byTeacher ? `👩‍🏫 ${t('teacherSays')}` : `🤖 ${t('assistantSays')}`}</div>
+      <div className="reply-main"><Sym item={{ emoji: reply.emoji }} /><span>{L(reply.text)}</span></div>
+      {reply.steps?.length > 0 && (
+        <ol className="reply-steps">
+          {reply.steps.map((x, i) => <li key={i}><span className="e">{x.emoji}</span>{L(x.text)}</li>)}
+        </ol>
+      )}
+      {act && reply.action !== 'raise_hand' && (
+        <button className="btn primary lg block" onClick={() => onAction(reply.action)}>{act[0]} {t(act[1])}</button>
+      )}
+      {reply.action === 'raise_hand' && <div className="raise">🙋 {t('actRaiseHand')}</div>}
+    </div>
+  );
+}
+
+const PRAISE = [
+  ['🌟', 'أحسنت! أنهيت {a}.', 'أحسنتِ! أنهيتِ {a}.', 'Well done! You finished {a}.'],
+  ['👏', 'عمل رائع في {a}!', 'عمل رائع في {a}!', 'Great work on {a}!'],
+  ['💛', 'أنا فخور بك! أنهيت {a}.', 'أنا فخورة بكِ! أنهيتِ {a}.', 'I am proud of you! You finished {a}.'],
+  ['⭐', 'ممتاز! نجمة جديدة لك.', 'ممتاز! نجمة جديدة لكِ.', 'Excellent! A new star for you.'],
+  ['👣', 'خطوة جديدة! أنت تتقدم.', 'خطوة جديدة! أنتِ تتقدمين.', 'Another step! You are moving forward.'],
+];
+function praise(activity, done, total, student, lang) {
+  const f = lang === 'ar' && student.gender === 'f';
+  const name = activity.label?.[lang] || activity.label?.ar || '';
+  if (done >= total) return { emoji: '🏆', text: lang === 'ar' ? (f ? 'رائع! أنهيتِ كل يومك. أنتِ بطلة!' : 'رائع! أنهيت كل يومك. أنت بطل!') : 'Amazing! You finished your whole day. You are a star!', done, total };
+  if (done === Math.ceil(total / 2)) return { emoji: '🎉', text: lang === 'ar' ? (f ? 'أنهيتِ نصف يومك! استمري.' : 'أنهيت نصف يومك! استمر.') : 'You finished half your day! Keep going.', done, total };
+  const p = PRAISE[(done + total) % PRAISE.length];
+  return { emoji: p[0], text: (lang === 'ar' ? (f ? p[2] : p[1]) : p[3]).replace('{a}', name), done, total };
+}
+
+function Cheer({ cheer, say, onClose }) {
+  const { t, L } = useT();
+  useEffect(() => {
+    say(`${cheer.text}${cheer.next ? ` ${t('next')}: ${L(cheer.next.label)}` : ''}`);
+    const id = setTimeout(onClose, 6000);
+    return () => clearTimeout(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Modal onClose={onClose}>
+      <div className="cheer">
+        <div className="cheer-emoji">{cheer.emoji}</div>
+        <div className="cheer-text">{cheer.text}</div>
+        <div className="cheer-stars">{[...Array(cheer.total)].map((_, i) => <span key={i} className={i < cheer.done ? 'on' : ''}>★</span>)}</div>
+        {cheer.next && (
+          <div className="next-card" style={{ marginTop: 14 }}>
+            <Sym item={cheer.next} />
+            <div className="grow" style={{ textAlign: 'start' }}>
+              <div className="muted" style={{ fontWeight: 800 }}>{t('next')} ➜</div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{L(cheer.next.label)}</div>
+            </div>
+          </div>
+        )}
+        <button className="btn primary lg block" style={{ marginTop: 14 }} onClick={onClose}>{t('ok')} 👍</button>
+      </div>
+    </Modal>
+  );
+}
+
+function ReplyNotice({ req, say, onTimer, onAction }) {
+  const { t, L } = useT();
+  useEffect(() => { say([L(req.reply.text), ...(req.reply.steps || []).map((x) => L(x.text))].join('. ')); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal onClose={() => actions.ackReply(req.id)}>
       <div className="big-confirm">
-        <div className="muted" style={{ fontWeight: 800, fontSize: 20 }}>{byTeacher ? `👩‍🏫 ${t('teacherSays')}` : `🤖 ${t('assistantSays')}`}</div>
-        <Sym item={{ emoji: req.reply.emoji }} />
-        <div className="label">{text}</div>
-        <div style={{ height: 20 }} />
+        <ReplyBody reply={req.reply} onAction={onAction} />
+        <div style={{ height: 12 }} />
         {req.reply.timer ? (
           <button className="btn primary lg block" onClick={() => onTimer(req.reply.timer)}>⏳ {t('startTimer')} ({req.reply.timer} {t('minutes')})</button>
         ) : (
-          <button className="btn primary lg block" onClick={() => actions.ackReply(req.id)}>{t('ok')} 👍</button>
+          <button className="btn lg block" onClick={() => actions.ackReply(req.id)}>{t('ok')} 👍</button>
         )}
       </div>
     </Modal>
@@ -210,13 +281,13 @@ function Timeline({ items, curIdx, say }) {
   );
 }
 
-function MyDay({ student, say, style }) {
+function MyDay({ student, say, style, onDone }) {
   const { t, L, lang } = useT();
   const items = useStore((s) => s.schedules[student.id]?.items || []);
   const curIdx = items.findIndex((i) => i.status !== 'done');
   const cur = items[curIdx];
   const next = curIdx >= 0 ? items[curIdx + 1] : null;
-  const finish = () => { vibrate(40); actions.completeActivity(student.id, cur.uid); };
+  const finish = () => { vibrate(40); onDone?.(cur, items); actions.completeActivity(student.id, cur.uid); };
 
   const progress = (
     <div className="progress" aria-label="progress">
@@ -278,7 +349,17 @@ function MySteps({ student, instr, say, style }) {
 
   useEffect(() => { if (curIdx >= 0 && style === 'pictures' && student.style !== 'list') say(steps[curIdx].text); }, [instr?.id, curIdx]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!instr) return <div className="empty"><div className="ic">😊</div><div style={{ fontSize: 22, fontWeight: 800 }}>{t('noSteps')}</div></div>;
+  if (!instr)
+    return (
+      <div className="task-empty">
+        <div className="ic">📝</div>
+        <div style={{ fontSize: 24, fontWeight: 800 }}>{t('noTask')}</div>
+        <p>{t('taskExplain')}</p>
+        <div className="task-demo">
+          <span>👩‍🏫</span><span className="arr">➜</span><span>1️⃣ 2️⃣ 3️⃣</span><span className="arr">➜</span><span>✅</span>
+        </div>
+      </div>
+    );
 
   if (curIdx < 0)
     return (
@@ -292,6 +373,7 @@ function MySteps({ student, instr, say, style }) {
 
   const header = (
     <>
+      <div className="task-hint">📝 {t('taskHint')}</div>
       <div className="center step-count">{t('step')} {curIdx + 1} {t('of')} {steps.length}</div>
       <div className="dots">{steps.map((x, i) => <span key={i} className={x.done ? 'done' : i === curIdx ? 'cur' : ''} />)}</div>
     </>
@@ -309,6 +391,7 @@ function MySteps({ student, instr, say, style }) {
   if (style === 'video')
     return (
       <>
+        <div className="task-hint">📝 {t('taskHint')}</div>
         <Player lang={stepLang} slides={steps.map((x) => ({ ...x }))} startAt={curIdx} />
         <div style={{ height: 14 }} />
         {steps.map((x, i) => (
@@ -325,6 +408,7 @@ function MySteps({ student, instr, say, style }) {
   if (student.style === 'list')
     return (
       <>
+        <div className="task-hint">📝 {t('taskHint')}</div>
         {steps.map((x, i) => (
           <div key={i} className={`step-row ${x.done ? 'done' : ''}`} onClick={() => say(x.text)}>
             {show && <Sym item={x} />}
@@ -412,7 +496,12 @@ function Calm({ student, say, auto, onAutoUsed }) {
     say(`${t('timerFor')} ${t('tp_' + p)}. ${m} ${t('minutes')}`);
     return P;
   };
-  useEffect(() => { if (auto) { setMins(auto.min); setPurpose(auto.purpose); startTimer(auto.min, auto.purpose); onAutoUsed(); } }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!auto) return;
+    if (auto.breathe) setPhase('in');
+    else { setMins(auto.min); setPurpose(auto.purpose); startTimer(auto.min, auto.purpose); }
+    onAutoUsed();
+  }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!endAt) return;
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -436,8 +525,23 @@ function Calm({ student, say, auto, onAutoUsed }) {
   const P = PURPOSES.find((p) => p.id === purpose);
   const running = endAt && !done;
 
+  const breathing = (
+    <div className="card" key="breath">
+      <div className="cat-title">🌬️ {t('breathe')}</div>
+      <div className="breath-wrap">
+        <div className={`breath ${phase || ''}`}>
+          <div className="ring" />
+          <div className="lbl">{phase ? t({ in: 'breatheIn', hold: 'hold', out: 'breatheOut' }[phase]) : '🌿'}</div>
+        </div>
+        <button className={`btn lg ${phase ? '' : 'primary'}`} style={{ minWidth: 200 }} onClick={() => setPhase(phase ? null : 'in')}>
+          {phase ? `⏹ ${t('stop')}` : `▶ ${t('start')}`}
+        </button>
+      </div>
+    </div>
+  );
   return (
     <>
+      {phase && breathing}
       <div className="card">
         <div className="cat-title">⏳ {t('visualTimer')}</div>
         <div className="small muted" style={{ marginBottom: 10 }}>{t('timerExplain')}</div>
@@ -489,18 +593,7 @@ function Calm({ student, say, auto, onAutoUsed }) {
         </button>
       </div>
 
-      <div className="card">
-        <div className="cat-title">🌬️ {t('breathe')}</div>
-        <div className="breath-wrap">
-          <div className={`breath ${phase || ''}`}>
-            <div className="ring" />
-            <div className="lbl">{phase ? t({ in: 'breatheIn', hold: 'hold', out: 'breatheOut' }[phase]) : '🌿'}</div>
-          </div>
-          <button className={`btn lg ${phase ? '' : 'primary'}`} style={{ minWidth: 200 }} onClick={() => setPhase(phase ? null : 'in')}>
-            {phase ? `⏹ ${t('stop')}` : `▶ ${t('start')}`}
-          </button>
-        </div>
-      </div>
+      {!phase && breathing}
     </>
   );
 }

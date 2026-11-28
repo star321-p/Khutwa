@@ -49,6 +49,7 @@ export default function Inbox() {
                   <div className={`pill ${r.reply.by === 'teacher' || !r.reply.by ? 'ok' : 'primary'}`} style={{ whiteSpace: 'normal' }}>
                     {r.reply.by === 'ai' || r.reply.by === 'auto' ? '🤖 ' : ''}{r.reply.emoji} {L(r.reply.text)}
                   </div>
+                  {r.reply.steps?.length > 0 && <div className="small muted">{r.reply.steps.map((x) => `${x.emoji} ${L(x.text)}`).join(' • ')}</div>}
                 </div>
               )}
               {(!r.reply || r.reply.by === 'ai' || r.reply.by === 'auto') && (

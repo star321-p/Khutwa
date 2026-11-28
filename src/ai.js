@@ -5,57 +5,76 @@ import { simplify, iconFor } from './simplifier.js';
 const LANG_NAME = { ar: 'Arabic (simple Modern Standard Arabic)', en: 'English' };
 const MAX_WORDS = { 1: 6, 2: 10, 3: 16 };
 
-// Cards where only an adult can act: the helper must say the teacher was told.
-const ADULT_NEEDED = new Set(['help', 'bathroom', 'home', 'teacher', 'cantexpress', 'scared', 'angry', 'hungry', 'water', 'light', 'noise']);
-
+// The helper answers instead of the teacher: it tells the student what to do right now, in
+// tiny concrete steps, and can offer one in-app action (breathing, a break timer, quiet time).
+// Actions: breathe | break | quiet | raise_hand | none
+const S = (emoji, ar, en) => ({ emoji, text: { ar, en } });
 const FALLBACK = {
-  happy: ['😊', 'رائع! أنا سعيد لأنك سعيد.', "Great! I'm glad you are happy."],
-  sad: ['💛', 'شكرًا لأنك أخبرتنا. معلمتك ستأتي إليك.', 'Thank you for telling us. Your teacher will come.'],
-  angry: ['🌬️', 'لنأخذ نفسًا عميقًا. معلمتك عرفت.', "Let's take a deep breath. Your teacher knows."],
-  scared: ['🤝', 'أنت في أمان. معلمتك قادمة.', 'You are safe. Your teacher is coming.'],
-  anxious: ['🌿', 'تنفّس ببطء معي. أنت بخير.', 'Breathe slowly with me. You are okay.'],
-  calm: ['👍', 'أحسنت! أنت هادئ.', 'Well done! You are calm.'],
-  confused: ['🙋', 'لا بأس. معلمتك ستشرح لك.', 'It is okay. Your teacher will explain.'],
-  dontunderstand: ['🙋', 'لا بأس. معلمتك ستشرح لك مرة أخرى.', 'It is okay. Your teacher will explain again.'],
-  tired: ['🛋️', 'يمكنك أن ترتاح قليلًا. أخبرت معلمتك.', 'You can rest a little. I told your teacher.'],
-  break: ['⏸️', 'أخبرت معلمتك أنك تحتاج استراحة.', 'I told your teacher you need a break.'],
-  bathroom: ['🚻', 'أخبرت معلمتك. انتظر قليلًا.', 'I told your teacher. Wait a little.'],
-  water: ['💧', 'أخبرت معلمتك أنك تحتاج ماء.', 'I told your teacher you need water.'],
-  hungry: ['🍎', 'أخبرت معلمتك أنك جائع.', 'I told your teacher you are hungry.'],
-  help: ['🙋', 'معلمتك قادمة لمساعدتك.', 'Your teacher is coming to help you.'],
-  noise: ['🎧', 'أخبرت معلمتك. يمكنك استخدام السماعات.', 'I told your teacher. You can use headphones.'],
-  light: ['💡', 'أخبرت معلمتك عن الضوء.', 'I told your teacher about the light.'],
-  quiet: ['🤫', 'يمكنك الذهاب إلى ركن الهدوء.', 'You can go to the calm corner.'],
-  teacher: ['👩‍🏫', 'أخبرت معلمتك. ستأتي إليك.', 'I told your teacher. She will come.'],
-  home: ['🏠', 'أخبرت معلمتك. ستتحدث معك.', 'I told your teacher. She will talk with you.'],
-  cantexpress: ['💛', 'لا بأس. معلمتك قادمة لتساعدك.', 'It is okay. Your teacher is coming to help.'],
+  happy: ['😊', 'رائع! استمر في عملك.', 'Great! Keep going with your work.', [S('✏️', 'أكمل نشاطك الآن.', 'Finish your activity now.')], 'none'],
+  calm: ['🌿', 'أحسنت! أنت هادئ وجاهز.', 'Well done! You are calm and ready.', [S('✏️', 'تابع نشاطك.', 'Continue your activity.')], 'none'],
+  sad: ['💛', 'لا بأس أن تشعر بالحزن.', 'It is okay to feel sad.', [S('🌬️', 'خذ 3 أنفاس بطيئة.', 'Take 3 slow breaths.'), S('🧸', 'امسك لعبتك المفضلة.', 'Hold your favorite toy.'), S('🙋', 'ارفع يدك إذا أردت الكلام.', 'Raise your hand if you want to talk.')], 'breathe'],
+  angry: ['🌬️', 'لنهدأ معًا الآن.', "Let's calm down together now.", [S('✋', 'توقف واجلس في مكانك.', 'Stop and sit in your place.'), S('🌬️', 'تنفّس ببطء 5 مرات.', 'Breathe slowly 5 times.'), S('✊', 'اضغط يديك ثم أرخهما.', 'Squeeze your hands, then relax them.')], 'breathe'],
+  scared: ['🤝', 'أنت في أمان هنا.', 'You are safe here.', [S('🪑', 'ابقَ في مكانك.', 'Stay where you are.'), S('🌬️', 'تنفّس ببطء معي.', 'Breathe slowly with me.'), S('🙋', 'ارفع يدك، المعلمة ستأتي.', 'Raise your hand, the teacher will come.')], 'breathe'],
+  anxious: ['🌿', 'لنهدأ خطوة خطوة.', "Let's calm down step by step.", [S('🌬️', 'شهيق 4 ثوانٍ، زفير 4 ثوانٍ.', 'Breathe in 4 seconds, out 4 seconds.'), S('👀', 'انظر إلى جدولك لتعرف ما التالي.', 'Look at your schedule to see what is next.'), S('🎧', 'استخدم سماعاتك إذا أردت.', 'Use your headphones if you want.')], 'breathe'],
+  confused: ['🙋', 'لا بأس، لنحاول معًا.', "It's okay, let's try together.", [S('👣', 'افتح "مهمتي" وانظر للخطوة الأولى.', 'Open "My task" and look at step 1.'), S('🙋', 'ارفع يدك لتشرح لك المعلمة.', 'Raise your hand so the teacher can explain.')], 'raise_hand'],
+  dontunderstand: ['🙋', 'لا بأس، اسأل مرة أخرى.', "It's okay, ask again.", [S('🙋', 'ارفع يدك.', 'Raise your hand.'), S('👂', 'استمع للمعلمة وهي تشرح.', 'Listen to the teacher explain.')], 'raise_hand'],
+  tired: ['🛋️', 'خذ استراحة قصيرة.', 'Take a short break.', [S('🪑', 'اجلس مرتاحًا.', 'Sit comfortably.'), S('💧', 'اشرب قليلًا من الماء.', 'Drink some water.'), S('⏳', 'ارتح 5 دقائق ثم نكمل.', 'Rest 5 minutes, then we continue.')], 'break'],
+  break: ['⏸️', 'حسنًا، استراحة 5 دقائق.', 'Okay, a 5-minute break.', [S('🛋️', 'اذهب إلى ركن الهدوء.', 'Go to the calm corner.'), S('⏳', 'شغّل المؤقت وانتظر حتى ينتهي.', 'Start the timer and wait until it ends.'), S('✏️', 'ثم ارجع إلى نشاطك.', 'Then go back to your activity.')], 'break'],
+  bathroom: ['🚻', 'حسنًا، استعد للذهاب.', 'Okay, get ready to go.', [S('🙋', 'ارفع يدك.', 'Raise your hand.'), S('🚶', 'امشِ بهدوء مع المعلمة.', 'Walk calmly with the teacher.'), S('🧼', 'اغسل يديك بعد الحمّام.', 'Wash your hands after.')], 'raise_hand'],
+  water: ['💧', 'حسنًا، اشرب الماء.', 'Okay, drink some water.', [S('🎒', 'خذ زجاجة الماء من حقيبتك.', 'Take your water bottle from your bag.'), S('💧', 'اشرب ببطء.', 'Drink slowly.'), S('🪑', 'ارجع إلى مكانك.', 'Go back to your seat.')], 'none'],
+  hungry: ['🍎', 'وقت الطعام قريب.', 'Food time is coming.', [S('🗓️', 'انظر إلى جدولك: متى وقت الوجبة؟', 'Look at your schedule: when is snack time?'), S('💧', 'اشرب الماء الآن.', 'Drink water now.'), S('🙋', 'ارفع يدك إذا كنت جائعًا جدًا.', 'Raise your hand if you are very hungry.')], 'none'],
+  help: ['🙋', 'المساعدة قادمة.', 'Help is coming.', [S('🙋', 'ارفع يدك.', 'Raise your hand.'), S('🪑', 'ابقَ في مكانك وانتظر.', 'Stay in your seat and wait.')], 'raise_hand'],
+  noise: ['🎧', 'لنخفف الصوت عليك.', "Let's make it quieter for you.", [S('🎧', 'البس سماعاتك.', 'Put on your headphones.'), S('🤲', 'أو غطِّ أذنيك بيديك.', 'Or cover your ears with your hands.'), S('🌬️', 'تنفّس ببطء.', 'Breathe slowly.')], 'quiet'],
+  light: ['💡', 'لنرتح من الضوء.', "Let's rest from the light.", [S('🧢', 'البس قبعتك أو نظارتك.', 'Wear your cap or glasses.'), S('👀', 'انظر إلى الأرض قليلًا.', 'Look at the floor for a bit.'), S('🙋', 'ارفع يدك لتغيّر مكانك.', 'Raise your hand to change seats.')], 'raise_hand'],
+  quiet: ['🤫', 'حسنًا، وقت هادئ.', 'Okay, quiet time.', [S('🛋️', 'اذهب إلى ركن الهدوء.', 'Go to the calm corner.'), S('⏳', 'ابقَ هناك 3 دقائق.', 'Stay there 3 minutes.')], 'quiet'],
+  teacher: ['👩‍🏫', 'المعلمة ستتكلم معك.', 'The teacher will talk with you.', [S('🙋', 'ارفع يدك.', 'Raise your hand.'), S('🪑', 'انتظر في مكانك.', 'Wait in your seat.')], 'raise_hand'],
+  home: ['🏠', 'ستذهب إلى البيت في نهاية اليوم.', 'You will go home at the end of the day.', [S('🗓️', 'انظر إلى جدولك: كم نشاطًا بقي؟', 'Look at your schedule: how many activities are left?'), S('🌬️', 'تنفّس ببطء.', 'Breathe slowly.'), S('✏️', 'أكمل النشاط الحالي.', 'Finish the current activity.')], 'breathe'],
+  cantexpress: ['💛', 'لا بأس، أنا معك.', "It's okay, I'm with you.", [S('🌬️', 'تنفّس ببطء 3 مرات.', 'Breathe slowly 3 times.'), S('👉', 'أشر إلى صورة في لوحتك.', 'Point to a picture on your board.')], 'breathe'],
 };
+export const ACTIONS = ['breathe', 'break', 'quiet', 'raise_hand', 'none'];
 
-function fallbackReply(card, lang) {
-  const f = FALLBACK[card.id] || ['💛', 'شكرًا لأنك أخبرتني. أخبرت معلمتك.', 'Thank you for telling me. I told your teacher.'];
-  return { emoji: f[0], text: { ar: f[1], en: f[2] } };
+function fallbackReply(card) {
+  const f = FALLBACK[card.id] || ['💛', 'لنأخذ نفسًا هادئًا.', "Let's take a calm breath.", [S('🌬️', 'تنفّس ببطء 3 مرات.', 'Breathe slowly 3 times.')], 'breathe'];
+  return { emoji: f[0], text: { ar: f[1], en: f[2] }, steps: f[3], action: f[4] };
 }
 
-/** Short, literal, kind reply to a board tap. Always resolves (AI or fallback). */
+/** Answers instead of the teacher: what to do now, in tiny steps. Always resolves (AI or fallback). */
 export async function aiReply({ card, student, lang }) {
   const sample = await cap('sample');
-  if (!sample?.json) return { ...fallbackReply(card, lang), by: 'auto' };
+  if (!sample?.json) return { ...fallbackReply(card), by: 'auto' };
   const label = card.label?.[lang] || card.label?.ar || card.label?.en || '';
   const level = student?.level || 2;
-  const prompt = `You are a calm classroom helper for a student on the autism spectrum (age 6-14).
-The student just tapped a picture card on a communication board: "${label}" (category: ${card.category}).
-Their teacher has already been notified automatically.
-Write ONE reply to the student in ${LANG_NAME[lang]}, at most ${MAX_WORDS[level]} words.
-Rules: literal words only (no idioms, no sarcasm, no metaphors); warm and calm; no questions; never promise anything an adult must decide (going home, food, leaving the room) — instead say the teacher was told; never give medical advice; ${ADULT_NEEDED.has(card.id) ? 'say that the teacher was told / is coming.' : 'praise them for telling us.'}
+  const info = student?.info || {};
+  const profile = [
+    info.calmers && `What helps this child calm down (from parents): ${info.calmers}`,
+    info.sensory && `Sensory sensitivities: ${info.sensory}`,
+    info.likes && `Things they like: ${info.likes}`,
+  ].filter(Boolean).join('\n');
+  const prompt = `You are the classroom helper for a student on the autism spectrum (age 6-14). You answer INSTEAD of the teacher.
+The student just tapped this picture card: "${label}" (category: ${card.category}).
+${profile}
+Tell the student exactly what to do right now. Write in ${LANG_NAME[lang]}:
+- "text": one short calm sentence (max ${MAX_WORDS[level]} words) that names the feeling or need and gives the plan.
+- "steps": 1 to 3 tiny concrete actions, each max ${MAX_WORDS[level]} words, each with one emoji. Use what helps this child when known.
+- "action": one in-app helper to offer: "breathe" (guided breathing), "break" (5-minute break timer), "quiet" (3 minutes in the calm corner), "raise_hand" (when an adult must act, e.g. bathroom, help), or "none".
+Rules: literal words (no idioms or metaphors); warm; no questions; do NOT say "your message was received" or "I told your teacher"; never promise things only adults decide (going home now, food now) — give a waiting plan instead; no medical advice; safe actions only (no leaving the room alone).
 ${student?.gender === 'f' && lang === 'ar' ? 'Address the student in the feminine form.' : ''}
-Return only JSON: {"emoji": "<one calm emoji>", "text": "<reply>"}`;
+Return only JSON: {"emoji":"…","text":"…","steps":[{"emoji":"…","text":"…"}],"action":"…"}`;
   try {
     const r = await sample.json(prompt, { modelTier: 'quick' });
     if (r && typeof r.text === 'string' && r.text.trim()) {
-      return { emoji: typeof r.emoji === 'string' ? [...r.emoji][0] || '💛' : '💛', text: r.text.trim().slice(0, 140), by: 'ai' };
+      const one = (e) => (typeof e === 'string' && e ? [...e][0] : '•');
+      return {
+        emoji: one(r.emoji) || '💛',
+        text: r.text.trim().slice(0, 160),
+        steps: (Array.isArray(r.steps) ? r.steps : []).filter((x) => x && typeof x.text === 'string' && x.text.trim())
+          .slice(0, 3).map((x) => ({ emoji: one(x.emoji), text: x.text.trim().slice(0, 100) })),
+        action: ACTIONS.includes(r.action) ? r.action : 'none',
+        by: 'ai',
+      };
     }
   } catch (e) { /* fall back */ }
-  return { ...fallbackReply(card, lang), by: 'auto' };
+  return { ...fallbackReply(card), by: 'auto' };
 }
 
 /**
