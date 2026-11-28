@@ -46,3 +46,9 @@ React + Vite + Capacitor (Android). يعمل بالكامل دون إنترنت�
 npm install && npm run build && npx cap sync android
 cd android && ./gradlew assembleDebug
 ```
+
+
+## نسخة GitHub Pages (المايك بالعربي في Chrome)
+بعد رفع المشروع على GitHub: Settings ← Pages ← Source: **GitHub Actions**. كل `push` على `main` يبني الموقع وينشره تلقائيًا على
+`https://<اسم-المستخدم>.github.io/<اسم-المستودع>/`.
+في هذه النسخة: المايك يعمل بالعربي عبر التعرف على الكلام في Chrome، والبيانات محفوظة على كل جهاز، والذكاء الاصطناعي يستخدم البدائل المحلية.
