@@ -1,6 +1,6 @@
 {
   "appId": "app.mysteps.autism",
-  "appName": "My Steps",
+  "appName": "Khutwa",
   "webDir": "dist",
-  "android": { "backgroundColor": "#f6f4ef" }
+  "android": { "backgroundColor": "#f4f7fb" }
 }

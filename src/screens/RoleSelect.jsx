@@ -27,9 +27,9 @@ export default function RoleSelect() {
           {idle && <div className="warn-box">{t('idleLogout')}</div>}
           <div className="muted" style={{ fontWeight: 700, marginTop: 8 }}>{t('whoAreYou')}</div>
           <div className="roles">
-            <button className="rolebtn" onClick={() => setRole('student')}><span className="ic" style={{ background: 'var(--c-feeling)' }}>🧒</span>{t('student')}</button>
-            <button className="rolebtn" onClick={() => setRole('teacher')}><span className="ic" style={{ background: 'var(--c-need)' }}>👩‍🏫</span>{t('teacher')}</button>
-            <button className="rolebtn" onClick={() => setRole('parent')}><span className="ic" style={{ background: 'var(--c-talk)' }}>👨‍👩‍👧</span>{t('parent')}</button>
+            <button className="rolebtn r-student" onClick={() => setRole('student')}><span className="ic">🧒</span><span className="txt">{t('student')}<small>{t('roleStudentD')}</small></span></button>
+            <button className="rolebtn r-teacher" onClick={() => setRole('teacher')}><span className="ic">👩‍🏫</span><span className="txt">{t('teacher')}<small>{t('roleTeacherD')}</small></span></button>
+            <button className="rolebtn r-parent" onClick={() => setRole('parent')}><span className="ic">👨‍👩‍👧</span><span className="txt">{t('parent')}<small>{t('roleParentD')}</small></span></button>
           </div>
         </>
       )}

@@ -52,7 +52,7 @@ export default function TeacherApp() {
   const view = sub || tab;
 
   return (
-    <div className="app">
+    <div className="app" data-role="teacher">
       <TopBar
         title={`${sub ? '' : '👩‍🏫 '}${titles[view]}`}
         left={sub ? <button className="iconbtn" onClick={() => setSub(null)}>{document.dir === 'rtl' ? '→' : '←'}</button> : null}
@@ -63,7 +63,7 @@ export default function TeacherApp() {
         </>}
       />
       <main className="content">
-        {!sub && tab === 'inbox' && <div className="small muted" style={{ marginBottom: 8 }}>{t('loggedInAs')} <b>{me?.name}</b> (@{me?.id})</div>}
+        {!sub && tab === 'inbox' && <TeacherDash me={me} newCount={newCount} go={go} />}
         {students.length === 0 && NEEDS_STUDENT.includes(view) ? (
           <div className="empty"><div className="ic">🧒</div><p>{t('noStudentsYet')}</p>
             <button className="btn primary" onClick={() => { setTab('more'); setSub('students'); }}>＋ {t('addStudent')}</button></div>
@@ -119,5 +119,30 @@ export default function TeacherApp() {
         </Toast>
       )}
     </div>
+  );
+}
+
+/** Teacher home: greeting + today at a glance. Tiles open the matching page. */
+function TeacherDash({ me, newCount, go }) {
+  const { t, lang } = useT();
+  const today = todayStr();
+  const students = useStore((s) => s.students.length);
+  const tasks = useStore((s) => s.instructions.filter((i) => todayStr(new Date(i.ts)) === today).length);
+  const approved = useStore((s) => s.reports.filter((r) => r.date === today && r.status === 'approved').length);
+  const hour = new Date().getHours();
+  const hi = lang === 'ar' ? (hour < 12 ? 'صباح الخير' : 'مساء الخير') : hour < 12 ? 'Good morning' : 'Good afternoon';
+  return (
+    <>
+      <div className="hello">
+        <span className="avatar" style={{ background: 'var(--blue-soft)' }}>👩‍🏫</span>
+        <div><b>{hi}، {me?.name}</b><div className="muted">@{me?.id} • {t('teacher')}</div></div>
+      </div>
+      <div className="dash">
+        <button className="dash-tile t-lav" onClick={() => go('inbox')}><span className="ic">🔔</span><span><span className="v">{newCount}</span><br /><span className="l">{lang === 'ar' ? 'طلبات جديدة' : 'New requests'}</span></span></button>
+        <button className="dash-tile t-blue" onClick={() => go('more')}><span className="ic">🧒</span><span><span className="v">{students}</span><br /><span className="l">{t('students')}</span></span></button>
+        <button className="dash-tile t-mint" onClick={() => go('simplifier')}><span className="ic">📝</span><span><span className="v">{tasks}</span><br /><span className="l">{lang === 'ar' ? 'مهام اليوم' : 'Tasks today'}</span></span></button>
+        <button className="dash-tile t-warn" onClick={() => go('reports')}><span className="ic">📋</span><span><span className="v">{approved}/{students}</span><br /><span className="l">{lang === 'ar' ? 'تقارير معتمدة' : 'Reports approved'}</span></span></button>
+      </div>
+    </>
   );
 }
