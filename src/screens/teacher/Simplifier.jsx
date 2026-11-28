@@ -11,11 +11,28 @@ const LS_ICON = { pictures: '🖼️', video: '🎬', flashcards: '🃏' };
 const norm = (w) => (w || '').toLowerCase()
   .replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
   .replace(/[^\p{L}\p{N}]+/gu, '');
-function findPhrase(words, phrase) {
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+// Speech recognizers spell words a little differently (ابدا/ابدأ, خطواتى/خطواتي, "و" in front): be forgiving.
+const sameWord = (a, b) => {
+  if (a === b) return true;
+  const a2 = a.replace(/^و/, ''), b2 = b.replace(/^و/, '');
+  if (a2 === b2) return true;
+  return Math.min(a2.length, b2.length) >= 4 && lev(a2, b2) <= 1;
+};
+/** Index of the first word of `phrase` inside `words`, searching from `from`; -1 if absent. */
+function findPhrase(words, phrase, from = 0) {
   const kw = (phrase || '').split(/\s+/).map(norm).filter(Boolean);
   if (!kw.length) return -1;
   const nw = words.map(norm);
-  for (let i = 0; i + kw.length <= nw.length; i++) if (kw.every((k, j) => nw[i + j] === k)) return i;
+  for (let i = Math.max(0, from); i + kw.length <= nw.length; i++) if (kw.every((k, j) => sameWord(nw[i + j], k))) return i;
   return -1;
 }
 const kwLen = (phrase) => (phrase || '').split(/\s+/).filter(Boolean).length;
@@ -174,34 +191,58 @@ export default function Simplifier({ studentId }) {
 }
 
 /**
- * Hands-free capture: the teacher chooses a start word and a stop word (asked every time she
- * starts listening). Saying the start word begins recording the instruction; the stop word ends
- * it and hands the text to the AI. No audio is kept, only the words.
+ * Hands-free capture. The teacher chooses a start word and a stop word (asked every time she
+ * starts listening). Everything heard is kept as one running transcript (settled pieces + the live
+ * guess), and the words are searched across it, so a keyword split between two pieces still
+ * counts. No audio is kept, only the words.
  */
 function VoiceCapture({ settings, onCaptured, disabled, busy }) {
   const { t, lang } = useT();
   const [rec, setRec] = useState(undefined);
   const [state, setState_] = useState('idle'); // idle | waiting | recording
-  const [partial, setPartial] = useState('');
+  const [heard, setHeard] = useState('');
   const [captured, setCaptured] = useState('');
   const [asking, setAsking] = useState(false);
   const [words, setWords] = useState({ start: '', stop: '' });
+  const [speechLang, setSpeechLang] = useState(lang);
   const [err, setErr] = useState('');
+  const [micErr, setMicErr] = useState('');
   const mode = useRef('idle');
-  const buf = useRef('');
-  const startKw = settings.startKeyword?.[lang] || '';
-  const stopKw = settings.stopKeyword?.[lang] || '';
-  const kwRef = useRef({ startKw, stopKw });
-  kwRef.current = { startKw, stopKw };
+  const finals = useRef('');
+  const partial = useRef('');
+  const cursor = useRef(0); // words before this index are already used
+  const recStart = useRef(0);
+  const noLang = useRef(false);
+  const kw = useRef({ start: '', stop: '' });
   const capRef = useRef(onCaptured);
   capRef.current = onCaptured;
+  const kwFor = (l) => ({ start: settings.startKeyword?.[l] || '', stop: settings.stopKeyword?.[l] || '' });
   const setMode = (m) => { mode.current = m; setState_(m); };
+
+  const process = () => {
+    const all = `${finals.current} ${partial.current}`.split(/\s+/).filter(Boolean);
+    setHeard(all.slice(-24).join(' '));
+    if (mode.current === 'waiting') {
+      const i = findPhrase(all, kw.current.start, cursor.current);
+      if (i < 0) return;
+      recStart.current = i + kwLen(kw.current.start);
+      setMode('recording');
+    }
+    if (mode.current === 'recording') {
+      const j = findPhrase(all, kw.current.stop, recStart.current);
+      if (j >= 0) {
+        cursor.current = j + kwLen(kw.current.stop);
+        finish(all.slice(recStart.current, j).join(' '));
+      } else {
+        setCaptured(all.slice(recStart.current).join(' '));
+      }
+    }
+  };
 
   const finish = (instruction) => {
     const txt = instruction.trim();
     setCaptured(txt);
     setMode('waiting'); // keep listening for the next instruction
-    buf.current = '';
     if (txt) capRef.current(txt);
   };
 
@@ -211,59 +252,71 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
       setRec(r);
       if (!r) return;
       offs = [
-        r.onPartial((text) => setPartial(text)),
-        r.onFinal((text) => {
-          setPartial('');
-          const ws = text.split(/\s+/).filter(Boolean);
-          const { startKw: sk, stopKw: ek } = kwRef.current;
-          if (mode.current === 'waiting') {
-            const i = findPhrase(ws, sk);
-            if (i < 0) return;
-            setMode('recording');
-            const rest = ws.slice(i + kwLen(sk));
-            const j = findPhrase(rest, ek);
-            if (j >= 0) { finish(rest.slice(0, j).join(' ')); return; }
-            buf.current = rest.join(' ');
-            setCaptured(buf.current);
-          } else if (mode.current === 'recording') {
-            const j = findPhrase(ws, ek);
-            if (j >= 0) { finish(`${buf.current} ${ws.slice(0, j).join(' ')}`); return; }
-            buf.current = `${buf.current} ${text}`.trim();
-            setCaptured(buf.current);
+        r.onPartial((text) => { partial.current = text; process(); }),
+        r.onFinal((text) => { finals.current = `${finals.current} ${text}`; partial.current = ''; process(); }),
+        r.onState((st, reason) => {
+          if (st === 'idle' && mode.current !== 'idle') {
+            setMode('idle');
+            if (reason && reason !== 'stopped') setMicErr(micMessage(reason));
           }
         }),
-        r.onState((st) => { if (st === 'idle' && mode.current !== 'idle') setMode('idle'); }),
       ];
     });
     return () => offs.forEach((f) => f && f());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ask = () => { setWords({ start: startKw, stop: stopKw }); setErr(''); setAsking(true); };
+  const micMessage = (code) => ({
+    not_granted: lang === 'ar' ? 'لم يُسمح بالميكروفون. اسمحي به من إعدادات المتصفح/الصفحة ثم حاولي مجددًا.' : 'Microphone permission was refused. Allow it in the browser/page settings and try again.',
+    dismissed: lang === 'ar' ? 'أُغلقت نافذة الإذن. اضغطي «ابدأ الاستماع» مرة أخرى ووافقي.' : 'The permission prompt was closed. Tap Start listening again and allow it.',
+    unavailable: lang === 'ar' ? 'التعرّف على الكلام غير متاح بهذه اللغة هنا. اضغطي مرة أخرى للمحاولة بلغة المتصفح.' : 'Speech recognition is not available in this language here. Tap again to try the browser language.',
+    no_gesture: lang === 'ar' ? 'اضغطي الزر مرة أخرى لبدء الاستماع.' : 'Tap the button again to start listening.',
+    hidden: lang === 'ar' ? 'توقف الاستماع لأن الصفحة أصبحت مخفية. ابدئي مجددًا.' : 'Listening stopped because the page was hidden. Start again.',
+    viewer_stopped: lang === 'ar' ? 'تم إيقاف الاستماع.' : 'Listening was stopped.',
+  }[code] || (lang === 'ar' ? `تعذّر تشغيل الميكروفون (${code}).` : `Could not start the microphone (${code}).`));
+
+  const ask = () => { const k = kwFor(speechLang); setWords(k); setErr(''); setMicErr(''); setAsking(true); };
   const saveAndListen = () => {
     const a = words.start.trim(), b = words.stop.trim();
     if (!a || !b) return;
     if (norm(a) === norm(b)) { setErr(t('wordsDiffer')); return; }
-    actions.updateSettings({ startKeyword: { ...settings.startKeyword, [lang]: a }, stopKeyword: { ...settings.stopKeyword, [lang]: b } });
-    kwRef.current = { startKw: a, stopKw: b };
-    setAsking(false);
+    actions.updateSettings({ startKeyword: { ...settings.startKeyword, [speechLang]: a }, stopKeyword: { ...settings.stopKeyword, [speechLang]: b } });
+    kw.current = { start: a, stop: b };
+    finals.current = ''; partial.current = ''; cursor.current = 0;
+    setAsking(false); setCaptured(''); setHeard(''); setMicErr('');
     setMode('waiting');
-    setCaptured('');
-    // Start right inside this click: the microphone permission needs the teacher's gesture.
-    Promise.resolve(rec.start(lang)).catch(() => setMode('idle'));
+    // Start inside this click: the microphone permission needs the teacher's gesture.
+    Promise.resolve(rec.start(noLang.current ? undefined : speechLang)).catch((e) => {
+      const code = e?.code || 'unknown';
+      if (code === 'unavailable') noLang.current = true;
+      setMode('idle');
+      setMicErr(micMessage(code));
+    });
   };
   const stop = () => { setMode('idle'); Promise.resolve(rec?.stop()).catch(() => {}); };
+  const manualStart = () => {
+    const all = `${finals.current} ${partial.current}`.split(/\s+/).filter(Boolean);
+    recStart.current = all.length;
+    setCaptured('');
+    setMode('recording');
+  };
+  const manualEnd = () => {
+    const all = `${finals.current} ${partial.current}`.split(/\s+/).filter(Boolean);
+    cursor.current = all.length;
+    finish(all.slice(recStart.current).join(' '));
+  };
 
   return (
     <div className="card voice-card">
       <div className="section-title" style={{ marginTop: 0 }}>🎙️ {t('voiceCapture')}</div>
       <div className="small muted" style={{ marginBottom: 10 }}>{t('wordsHint')}</div>
-      {startKw && stopKw && (
+      {state !== 'idle' && (
         <div className="row wrap small" style={{ marginBottom: 10, gap: 8 }}>
-          <span className="pill ok">▶ {t('startKeyword')}: «{startKw}»</span>
-          <span className="pill warn">⏹ {t('stopKeyword')}: «{stopKw}»</span>
+          <span className="pill ok">▶ «{kw.current.start}»</span>
+          <span className="pill warn">⏹ «{kw.current.stop}»</span>
         </div>
       )}
       {rec === null && <div className="warn-box">{t('micUnavailable')}</div>}
+      {micErr && <div className="warn-box" role="alert">⚠️ {micErr}</div>}
       {rec && (
         <>
           {state === 'idle' ? (
@@ -272,16 +325,23 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
             <button className="btn block lg" onClick={stop}>⏹ {t('stopListening')}</button>
           )}
           {state !== 'idle' && (
-            <div className={`voice-status ${state}`}>
-              {state === 'waiting' ? `👂 ${t('waitingKeyword')} «${startKw}»` : `${t('recording')} «${stopKw}»`}
-              {partial && <div className="small muted" style={{ marginTop: 4 }}>… {partial}</div>}
-            </div>
+            <>
+              <div className={`voice-status ${state}`}>
+                {state === 'waiting' ? `👂 ${t('waitingKeyword')} «${kw.current.start}»` : `${t('recording')} «${kw.current.stop}»`}
+              </div>
+              <div className="heard">
+                <div className="small" style={{ fontWeight: 800 }}>🎧 {lang === 'ar' ? 'ما أسمعه الآن' : 'What I hear now'}</div>
+                <div className="heard-txt">{heard || (lang === 'ar' ? '… (تكلّمي، يجب أن تظهر كلماتك هنا)' : '… (speak — your words should appear here)')}</div>
+              </div>
+              {state === 'waiting' ? (
+                <button className="btn block" style={{ marginTop: 8 }} onClick={manualStart}>🔴 {lang === 'ar' ? 'ابدئي التسجيل يدويًا' : 'Start recording manually'}</button>
+              ) : (
+                <button className="btn ok block" style={{ marginTop: 8 }} onClick={manualEnd}>✅ {lang === 'ar' ? 'إنهاء التعليمة الآن' : 'End instruction now'}</button>
+              )}
+            </>
           )}
           {captured && <div className="voice-captured">“{captured}”</div>}
           {busy && <div className="voice-status">✨ {t('processing')}</div>}
-          {state === 'recording' && (
-            <button className="btn block" style={{ marginTop: 8 }} onClick={() => finish(buf.current)}>✅ {lang === 'ar' ? 'إنهاء التعليمة الآن' : 'End instruction now'}</button>
-          )}
         </>
       )}
 
@@ -289,10 +349,18 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
         <Modal onClose={() => setAsking(false)}>
           <h2>🎙️ {t('wordsTitle')}</h2>
           <div className="info-box small">{t('wordsHint')}</div>
+          <div className="field"><span>{lang === 'ar' ? 'لغة الكلام' : 'Spoken language'}</span>
+            <div className="seg">
+              {['ar', 'en'].map((l) => (
+                <button key={l} type="button" className={speechLang === l ? 'on' : ''} onClick={() => { setSpeechLang(l); setWords(kwFor(l)); }}>{l === 'ar' ? 'العربية' : 'English'}</button>
+              ))}
+            </div>
+          </div>
           <label className="field"><span>▶ {t('startKeyword')}</span>
-            <input id="w-start" className="input words-big" autoFocus value={words.start} onChange={(e) => setWords({ ...words, start: e.target.value })} placeholder={lang === 'ar' ? 'مثال: ابدأ يا خطواتي' : 'e.g. steps start'} /></label>
+            <input id="w-start" className="input words-big" value={words.start} onChange={(e) => setWords({ ...words, start: e.target.value })} placeholder={speechLang === 'ar' ? 'مثال: ابدأ' : 'e.g. start now'} /></label>
           <label className="field"><span>⏹ {t('stopKeyword')}</span>
-            <input id="w-stop" className="input words-big" value={words.stop} onChange={(e) => setWords({ ...words, stop: e.target.value })} placeholder={lang === 'ar' ? 'مثال: انتهت التعليمات' : 'e.g. steps done'} /></label>
+            <input id="w-stop" className="input words-big" value={words.stop} onChange={(e) => setWords({ ...words, stop: e.target.value })} placeholder={speechLang === 'ar' ? 'مثال: انتهى' : 'e.g. that is all'} /></label>
+          <div className="small muted" style={{ marginBottom: 10 }}>{lang === 'ar' ? 'نصيحة: اختاري كلمة أو كلمتين واضحتين لا تقولينهما عادةً أثناء الشرح.' : 'Tip: pick one or two clear words you would not normally say while teaching.'}</div>
           {err && <div className="warn-box">{err}</div>}
           <button className="btn primary block lg" disabled={!words.start.trim() || !words.stop.trim()} onClick={saveAndListen}>🎙️ {t('saveAndListen')}</button>
           <button className="btn block" style={{ marginTop: 8 }} onClick={() => setAsking(false)}>{t('cancel')}</button>

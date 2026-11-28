@@ -142,7 +142,7 @@ function SentConfirm({ sent, student, aiOn, say, onClose, onAction }) {
   useEffect(() => {
     if (reply && !spoken.current) {
       spoken.current = true;
-      setTimeout(() => say([L(reply.text), ...(reply.steps || []).map((x) => L(x.text))].join('. ')), 700);
+      setTimeout(() => quiet([L(reply.text), ...(reply.steps || []).map((x) => L(x.text))].join('. ')), 700);
     }
   }, [reply]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => { if (reply && !reply.timer) actions.ackReply(sent.reqId); onClose(); };
@@ -202,7 +202,7 @@ function praise(activity, done, total, student, lang) {
 function Cheer({ cheer, say, onClose }) {
   const { t, L } = useT();
   useEffect(() => {
-    say(`${cheer.text}${cheer.next ? ` ${t('next')}: ${L(cheer.next.label)}` : ''}`);
+    quiet(`${cheer.text}${cheer.next ? ` ${t('next')}: ${L(cheer.next.label)}` : ''}`);
     const id = setTimeout(onClose, 6000);
     return () => clearTimeout(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -229,7 +229,7 @@ function Cheer({ cheer, say, onClose }) {
 
 function ReplyNotice({ req, say, onTimer, onAction }) {
   const { t, L } = useT();
-  useEffect(() => { say([L(req.reply.text), ...(req.reply.steps || []).map((x) => L(x.text))].join('. ')); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { quiet([L(req.reply.text), ...(req.reply.steps || []).map((x) => L(x.text))].join('. ')); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal onClose={() => actions.ackReply(req.id)}>
       <div className="big-confirm">
@@ -248,7 +248,7 @@ function ReplyNotice({ req, say, onTimer, onAction }) {
 function ChangeNotice({ change, student, say, onOk }) {
   const { t, L, lang } = useT();
   const msg = L(change.message);
-  useEffect(() => { say(`${t('smallChange')} ${msg}`); }, [change.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { quiet(`${t('smallChange')} ${msg}`); }, [change.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal>
       <div className="big-confirm">
@@ -347,7 +347,7 @@ function MySteps({ student, instr, say, style }) {
   const show = student.showPictures !== false;
   const stepLang = instr?.lang || lang;
 
-  useEffect(() => { if (curIdx >= 0 && style === 'pictures' && student.style !== 'list') say(steps[curIdx].text); }, [instr?.id, curIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (curIdx >= 0 && style === 'pictures' && student.style !== 'list') quiet(steps[curIdx].text); }, [instr?.id, curIdx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!instr)
     return (
@@ -440,7 +440,7 @@ function CheckIn({ student, say }) {
   const { t, lang } = useT();
   const cards = useStore((s) => s.cards);
   const name = cardLabel(student.name, lang);
-  useEffect(() => { say(`${t('goodMorning')} ${name}. ${t('howDoYouFeel')}`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { quiet(`${t('goodMorning')} ${name}. ${t('howDoYouFeel')}`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal>
       <div className="center">
@@ -458,6 +458,10 @@ function CheckIn({ student, say }) {
     </Modal>
   );
 }
+
+// The app does not talk to the student on its own (replies, praise, greetings, timers are text only).
+// Only what the student taps is read aloud, as the student's own voice.
+const quiet = () => {};
 
 const PURPOSES = [
   { id: 'break', emoji: '⏸️' },
@@ -482,7 +486,7 @@ function Calm({ student, say, auto, onAutoUsed }) {
   useEffect(() => {
     if (!phase) return;
     const next = { in: 'hold', hold: 'out', out: 'in' }[phase];
-    say(t({ in: 'breatheIn', hold: 'hold', out: 'breatheOut' }[phase]));
+    quiet(t({ in: 'breatheIn', hold: 'hold', out: 'breatheOut' }[phase]));
     const id = setTimeout(() => setPhase(next), 4000);
     return () => clearTimeout(id);
   }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -493,7 +497,7 @@ function Calm({ student, say, auto, onAutoUsed }) {
     setEndAt(Date.now() + m * 60000);
     setNow(Date.now());
     const P = PURPOSES.find((x) => x.id === p);
-    say(`${t('timerFor')} ${t('tp_' + p)}. ${m} ${t('minutes')}`);
+    quiet(`${t('timerFor')} ${t('tp_' + p)}. ${m} ${t('minutes')}`);
     return P;
   };
   useEffect(() => {
@@ -510,10 +514,10 @@ function Calm({ student, say, auto, onAutoUsed }) {
   const left = endAt ? Math.max(0, endAt - now) : 0;
   const done = endAt && left === 0;
   useEffect(() => {
-    if (endAt && !done && left <= 60000 && !warned.current) { warned.current = true; say(t('oneMinuteLeft')); }
+    if (endAt && !done && left <= 60000 && !warned.current) { warned.current = true; quiet(t('oneMinuteLeft')); }
   }, [left]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (done) { chime(); vibrate(300); say(`${t('nowTimeFor')} ${nextAct ? L(nextAct.label) : ''}`); }
+    if (done) { chime(); vibrate(300); quiet(`${t('nowTimeFor')} ${nextAct ? L(nextAct.label) : ''}`); }
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const frac = endAt ? left / totalRef.current : 1;

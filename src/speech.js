@@ -12,7 +12,7 @@ function emitter() {
   return {
     subs,
     on: (k) => (fn) => { subs[k].add(fn); return () => subs[k].delete(fn); },
-    emit: (k, v) => subs[k].forEach((fn) => fn(v)),
+    emit: (k, v, r) => subs[k].forEach((fn) => fn(v, r)),
   };
 }
 
@@ -32,7 +32,7 @@ async function pick() {
       stop: () => d.stop(),
       onPartial: (fn) => d.onPartial(({ text }) => fn(text)),
       onFinal: (fn) => d.onFinal(({ text }) => fn(text)),
-      onState: (fn) => d.onState(({ state }) => fn(state === 'idle' ? 'idle' : 'listening')),
+      onState: (fn) => d.onState(({ state, reason }) => fn(state === 'idle' ? 'idle' : 'listening', reason)),
     };
   }
 
@@ -60,7 +60,7 @@ async function pick() {
           start: async (lang) => {
             locale = lang === 'en' ? 'en-US' : 'ar-SA';
             const p = await SpeechRecognition.requestPermissions().catch(() => null);
-            if (p && p.speechRecognition && p.speechRecognition !== 'granted') throw new Error('not_granted');
+            if (p && p.speechRecognition && p.speechRecognition !== 'granted') throw { code: 'not_granted' };
             active = true;
             e.emit('state', 'listening');
             run();
@@ -96,7 +96,7 @@ async function pick() {
           }
         };
         rec.onend = () => { if (active) { try { rec.start(); } catch (err) { /* ignore */ } } else e.emit('state', 'idle'); };
-        rec.onerror = (ev) => { if (ev.error === 'not-allowed') { active = false; e.emit('state', 'idle'); } };
+        rec.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { active = false; e.emit('state', 'idle', 'not_granted'); } };
         rec.start();
         e.emit('state', 'listening');
         return Promise.resolve();
