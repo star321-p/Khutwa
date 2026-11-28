@@ -77,8 +77,9 @@ export default function StudentApp({ studentId }) {
     <div className="app student">
       <header className="topbar">
         <div className="s-hello"><Avatar student={student} /><b>{name}</b></div>
-        {camStatus === 'on' && <span className="cam-on" title={t('camOnHint')}>📷 <span className="hide-sm">{t('camOn')}</span></span>}
-        {(camStatus === 'unavailable' || camStatus === 'denied') && <span className="cam-on off" title={t('camOffHint')}>📷✕</span>}
+        {camStatus === 'starting' && <span className="cam-on" title={t('camOnHint')}>📷 …</span>}
+        {camStatus === 'on' && <span className="cam-on" title={t('camOnHint')}>📷 {t('camOn')}</span>}
+        {(camStatus === 'unavailable' || camStatus === 'denied') && <span className="cam-on off" title={t('camOffHint')}>📷✕ {camStatus === 'denied' ? t('camDenied') : t('camNA')}</span>}
         <span className="stars" title={t('myStars')}>⭐ {stars}</span>
         <div className="logout-hold">
           <button className={`exitbtn ${exit.holding ? 'holding' : ''}`} {...exit.handlers} aria-label={t('holdToExit')} title={t('holdToExit')}>
@@ -667,6 +668,7 @@ function useMovement(enabled, onTrigger) {
   useEffect(() => {
     if (!enabled) return;
     const m = new MovementMonitor();
+    setStatus('starting');
     m.start({ onTrigger: (info) => cbRef.current(info), onStatus: setStatus });
     // test hook (only when explicitly enabled on this device)
     try { if (localStorage.getItem('khutwa-test') === '1') window.__khutwaMovement = m; } catch (e) { /* ignore */ }

@@ -228,6 +228,8 @@ export const STRINGS = {
   medicalInfo: { ar: 'المعلومات الطبية', en: 'Medical information' },
 
   camOn: { ar: 'الكاميرا تعمل', en: 'Camera on' },
+  camNA: { ar: 'غير متاحة هنا', en: 'not available here' },
+  camDenied: { ar: 'غير مسموح', en: 'not allowed' },
   camOffHint: { ar: 'فحص الحركة مفعّل لكن الكاميرا غير متاحة هنا (claude.ai لا يسمح بالكاميرا، أو لم يُسمح بها). استخدموا تطبيق الأندرويد.', en: 'Movement check-in is on but the camera is not available here (claude.ai blocks cameras, or permission was refused). Use the Android app.' },
   camOnHint: { ar: 'فحص الحركة يعمل: يقيس كمية الحركة فقط، بدون تسجيل أو صور.', en: 'Movement check-in is on: it measures only the amount of movement, no recording or photos.' },
   moveAsk: { ar: 'هل تريد شيئًا يساعدك الآن؟', en: 'Would something help you right now?' },
