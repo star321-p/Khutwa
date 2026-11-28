@@ -4,6 +4,7 @@ import { WEEKDAYS, defaultScheduleItems } from '../../data/seed.js';
 import { TopBar, LangToggle, Avatar, Sym, fmtDate, fmtTime, ConfirmButton, Modal, Toggle, VideoButton } from '../../components.jsx';
 import { chime } from '../../tts.js';
 import SecurityCard from '../SecurityCard.jsx';
+import { WhatHelps } from '../LearnCards.jsx';
 import { ActivityPicker } from '../teacher/Schedule.jsx';
 import ReportView from '../ReportView.jsx';
 import Chat from '../Chat.jsx';
@@ -75,7 +76,8 @@ const STYLES = [
   { id: 'video', icon: '🎬' },
   { id: 'flashcards', icon: '🃏' },
 ];
-const INFO_FIELDS = [['birthDate', '🎂', 'date'], ['sensory', '👂'], ['likes', '💛'], ['calmers', '🌿'], ['medical', '⚕️'], ['emergencyContact', '☎️', 'tel']];
+const INFO_FIELDS = [['birthDate', '🎂', 'date'], ['sensory', '👂'], ['likes', '💛'], ['calmers', '🌿'], ['emergencyContact', '☎️', 'tel']];
+const MEDICAL_FIELDS = [['conditions', '⚕️'], ['medications', '💊'], ['medical', '⚠️'], ['emergencyPlan', '🚑']];
 
 /** Parents choose the learning style that suits their child and share key info with the teacher. */
 function ChildProfile({ student }) {
@@ -118,7 +120,18 @@ function ChildProfile({ student }) {
         ))}
         <Toggle label={t('lowStim')} on={lowStim} onChange={(v) => { setLowStim(v); setOk(false); }} />
       </div>
+      <div className="section-title">⚕️ {t('medicalInfo')}</div>
+      <div className="card">
+        <div className="small muted" style={{ marginBottom: 10 }}>🔒 {t('conditionsHint')}</div>
+        {MEDICAL_FIELDS.map(([k, ic]) => (
+          <label key={k} className="field"><span>{ic} {t(k)}</span>
+            <textarea id={`ci-${k}`} className="textarea" style={{ minHeight: 60 }} value={info[k] || ''} maxLength={400} onChange={(e) => { setInfo({ ...info, [k]: e.target.value }); setOk(false); }} />
+          </label>
+        ))}
+      </div>
       <button className="btn primary block lg" onClick={save} disabled={ok}>{ok ? t('sentToTeacherOk') : `📤 ${t('sendToTeacher')}`}</button>
+      <div style={{ height: 16 }} />
+      <WhatHelps studentId={student.id} />
       <div style={{ height: 16 }} />
       <SecurityCard />
     </>

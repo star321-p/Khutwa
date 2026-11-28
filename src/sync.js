@@ -3,7 +3,7 @@
 // dev) nothing happens here and the app keeps working from the device's own storage.
 import { cap } from './cap.js';
 
-const ARRAYS = ['students', 'requests', 'messages', 'observations', 'instructions', 'changes', 'reports', 'photos', 'alerts'];
+const ARRAYS = ['students', 'requests', 'messages', 'observations', 'instructions', 'changes', 'reports', 'photos', 'alerts', 'examples'];
 const MAPS = ['accounts', 'schedules', 'weekly', 'strategies', 'cards'];
 const SORT = { students: 'createdAt', reports: 'date' };
 

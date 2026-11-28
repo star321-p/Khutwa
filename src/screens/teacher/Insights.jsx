@@ -1,6 +1,7 @@
 import { useStore, useT, todayStr } from '../../store.js';
 import { WEEKDAYS } from '../../data/seed.js';
 import { StudentChips, cardLabel } from '../../components.jsx';
+import { WhatHelps, Patterns } from '../LearnCards.jsx';
 
 /** Weekly view built only from recorded selections — no interpretation. */
 export default function Insights({ studentId, setStudentId }) {
@@ -37,6 +38,10 @@ export default function Insights({ studentId, setStudentId }) {
     <>
       <StudentChips students={students} value={studentId} onChange={setStudentId} />
       <div className="info-box small">ℹ️ {t('insightsHint')}</div>
+      <Patterns studentId={studentId} />
+      <div style={{ height: 12 }} />
+      <WhatHelps studentId={studentId} />
+      <div style={{ height: 12 }} />
 
       <div className="card">
         <div className="section-title" style={{ marginTop: 0 }}>💬 {t('requestsPerDay')} — {L(student?.name)}</div>

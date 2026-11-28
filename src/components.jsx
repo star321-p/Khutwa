@@ -173,7 +173,7 @@ export function StudentChips({ students, value, onChange }) {
     <div className="stu-chips">
       {students.map((s) => (
         <button key={s.id} className={value === s.id ? 'on' : ''} onClick={() => onChange(s.id)}>
-          <Avatar student={s} /> {L(s.name)}
+          <Avatar student={s} /> {L(s.name)}{s.sample && <span className="tag-sample">🧪</span>}
         </button>
       ))}
     </div>

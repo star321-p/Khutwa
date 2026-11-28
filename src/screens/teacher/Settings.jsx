@@ -3,12 +3,14 @@ import { useStore, useT, actions } from '../../store.js';
 import { Toggle } from '../../components.jsx';
 import { requestPermissions } from '../../cap.js';
 import SecurityCard from '../SecurityCard.jsx';
+import { loadSample, removeSample } from '../../sample.js';
 
 export default function Settings() {
   const { t, lang } = useT();
   const s = useStore((x) => x.meta.settings);
   const schoolCode = useStore((x) => x.meta.schoolCode);
   const me = useStore((x) => x.accounts[x.session.accountId]);
+  const hasSample = useStore((x) => x.students.some((st) => st.sample));
   const [perm, setPerm] = useState(null);
   const setKw = (k, v) => actions.updateSettings({ [k]: { ...s[k], [lang]: v } });
 
@@ -45,6 +47,14 @@ export default function Settings() {
           <div className="small muted" style={{ marginTop: 6 }}>{lang === 'ar' ? 'شاركيه فقط مع المعلمات اللواتي تريدين إضافتهن.' : 'Share it only with teachers you want to add.'}</div>
         </div>
       )}
+
+      <div className="card">
+        <div className="section-title" style={{ marginTop: 0 }}>🧪 {t('loadSample')}</div>
+        <div className="small muted" style={{ marginBottom: 10 }}>{t('sampleNote')}</div>
+        {hasSample
+          ? <button className="btn block danger" onClick={removeSample}>🗑️ {t('removeSample')}</button>
+          : <button className="btn primary block" onClick={loadSample}>🧪 {t('loadSample')}</button>}
+      </div>
 
       <SecurityCard />
       <p className="small muted center">{t('appName')} • v2.0</p>

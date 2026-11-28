@@ -13,6 +13,7 @@ import Chat from '../Chat.jsx';
 import Settings from './Settings.jsx';
 import Insights from './Insights.jsx';
 import Emergency from './Emergency.jsx';
+import { MorningBriefing } from '../LearnCards.jsx';
 
 const NEEDS_STUDENT = ['inbox', 'schedule', 'simplifier', 'reports', 'board', 'notes', 'chat', 'insights'];
 
@@ -68,6 +69,7 @@ export default function TeacherApp() {
           <div className="empty"><div className="ic">🧒</div><p>{t('noStudentsYet')}</p>
             <button className="btn primary" onClick={() => { setTab('more'); setSub('students'); }}>＋ {t('addStudent')}</button></div>
         ) : <>
+        {view === 'inbox' && <MorningBriefing onOpen={() => { setTab('more'); setSub('insights'); }} />}
         {view === 'inbox' && <Inbox />}
         {view === 'schedule' && <Schedule {...common} />}
         {view === 'simplifier' && <Simplifier {...common} />}

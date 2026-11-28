@@ -5,6 +5,7 @@ import { Sym, Avatar, Modal, cardLabel, useHold, useTheme } from '../../componen
 import { speak, vibrate, chime } from '../../tts.js';
 import { aiReply } from '../../ai.js';
 import { FlipCard, Player } from './LearnViews.jsx';
+import { pendingFeedback, STRATEGY_META } from '../../learn.js';
 
 export default function StudentApp({ studentId }) {
   const { t, lang } = useT();
@@ -116,6 +117,7 @@ function Talk({ student, say, aiOn, onModal, onAction }) {
 
   return (
     <>
+      <FeedbackAsk studentId={student.id} />
       {groups.map((g) => (
         <section key={g.k}>
           <div className="cat-title"><span className="cat-dot" style={{ background: CATEGORIES[g.k].color }} />{CATEGORIES[g.k][lang]}</div>
@@ -179,6 +181,7 @@ function ReplyBody({ reply, onAction }) {
         <button className="btn primary lg block" onClick={() => onAction(reply.action)}>{act[0]} {t(act[1])}</button>
       )}
       {reply.action === 'raise_hand' && <div className="raise">🙋 {t('actRaiseHand')}</div>}
+      {reply.why && <div className="why">🧠 {L(reply.why)}</div>}
     </div>
   );
 }
@@ -545,6 +548,7 @@ function Calm({ student, say, auto, onAutoUsed }) {
   );
   return (
     <>
+      <FeedbackAsk studentId={student.id} />
       {phase && breathing}
       <div className="card">
         <div className="cat-title">⏳ {t('visualTimer')}</div>
@@ -599,5 +603,23 @@ function Calm({ student, say, auto, onAutoUsed }) {
 
       {!phase && breathing}
     </>
+  );
+}
+
+/** After a calming suggestion, ask the student (silently) whether it helped. The app learns from it. */
+function FeedbackAsk({ studentId }) {
+  const { t, lang } = useT();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(id); }, []);
+  const req = useStore((s) => pendingFeedback(s, studentId, now));
+  if (!req) return null;
+  const m = STRATEGY_META[req.reply.action];
+  return (
+    <div className="feedback-ask" role="group" aria-label={t('helpedQ')}>
+      <span className="e">{m.emoji}</span>
+      <div className="grow"><b>{t('helpedQ')}</b><div className="small muted">{m[lang]}</div></div>
+      <button className="fb up" onClick={() => actions.setFeedback(req.id, 'up')} aria-label={t('helpedYes')}>👍</button>
+      <button className="fb down" onClick={() => actions.setFeedback(req.id, 'down')} aria-label={t('helpedNo')}>👎</button>
+    </div>
   );
 }

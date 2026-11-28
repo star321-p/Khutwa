@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore, useT, actions, parentsOf } from '../../store.js';
 import { AVATARS } from '../../data/seed.js';
 import { Avatar, Modal, Seg, Toggle, IconPicker, PhotoButton, ConfirmButton } from '../../components.jsx';
+import { WhatHelps } from '../LearnCards.jsx';
 
 const LS_ICON = { pictures: '🖼️', video: '🎬', flashcards: '🃏' };
 
@@ -55,10 +56,21 @@ function ChildInfo({ student, onClose }) {
         <div className="grow"><h2 style={{ margin: 0 }}>{L(s.name)}</h2><span className="code-badge">{s.code}</span></div>
       </div>
       <div className="pill primary" style={{ marginBottom: 10 }}>{LS_ICON[s.learningStyle || 'pictures']} {t('learningStyle')}: {t('ls_' + (s.learningStyle || 'pictures'))}</div>
+      {(info.conditions || info.medications || info.emergencyPlan || info.medical) && (
+        <div className="medical-box">
+          <b>⚕️ {t('medicalInfo')}</b>
+          {info.conditions && <div><b>{t('conditions')}:</b> {info.conditions}</div>}
+          {info.medications && <div><b>💊 {t('medications')}:</b> {info.medications}</div>}
+          {info.medical && <div><b>⚠️ {t('medical')}:</b> {info.medical}</div>}
+          {info.emergencyPlan && <div><b>🚑 {t('emergencyPlan')}:</b> {info.emergencyPlan}</div>}
+        </div>
+      )}
       {rows.map(([k, ic]) => (
         <div key={k} className="info-row"><b>{ic} {t(k)}</b><span>{info[k] || '—'}</span></div>
       ))}
       <div className="info-row"><b>👨‍👩‍👧 {t('parent')}</b><span>{parents.length ? parents.map((p) => `${p.name} (${p.phone})`).join(' • ') : '—'}</span></div>
+      <div style={{ height: 12 }} />
+      <WhatHelps studentId={s.id} compact />
       <button className="btn block" style={{ marginTop: 14 }} onClick={onClose}>{t('close')}</button>
     </Modal>
   );

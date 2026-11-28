@@ -1,6 +1,8 @@
 // AI helpers (Claude via the page's `sample` capability) with offline fallbacks.
 import { cap } from './cap.js';
 import { simplify, iconFor } from './simplifier.js';
+import { getState } from './store.js';
+import { strategyStats, pickStrategy, DISTRESS, STRATEGIES, STRATEGY_META, stuckSteps, teacherExamples } from './learn.js';
 
 const LANG_NAME = { ar: 'Arabic (simple Modern Standard Arabic)', en: 'English' };
 const MAX_WORDS = { 1: 6, 2: 10, 3: 16 };
@@ -38,13 +40,43 @@ function fallbackReply(card) {
   return { emoji: f[0], text: { ar: f[1], en: f[2] }, steps: f[3], action: f[4] };
 }
 
+const STRATEGY_STEP = {
+  breathe: S('🌬️', 'تنفّس ببطء 5 مرات.', 'Breathe slowly 5 times.'),
+  break: S('⏸️', 'خذ استراحة 5 دقائق.', 'Take a 5-minute break.'),
+  quiet: S('🛋️', 'اذهب إلى ركن الهدوء 3 دقائق.', 'Go to the calm corner for 3 minutes.'),
+};
+function learnedChoice(card, student, defaultAction) {
+  if (!student || !DISTRESS.has(card.id)) return null;
+  const stats = strategyStats(getState(), student.id);
+  const fallback = STRATEGIES.includes(defaultAction) ? defaultAction : 'breathe';
+  const { action, explored } = pickStrategy(stats, fallback);
+  const st = stats[action];
+  const why = explored
+    ? { ar: 'يجرّب التطبيق طريقة أخرى ليتعلّم ما يناسبك أكثر', en: 'Trying another way to learn what suits you best' }
+    : st.tried > 0
+      ? { ar: `اختاره التطبيق لأنه ساعد ${st.helped} من ${st.tried} مرات`, en: `Chosen because it helped ${st.helped} of ${st.tried} times` }
+      : null;
+  return { action, stats, why };
+}
+
 /** Answers instead of the teacher: what to do now, in tiny steps. Always resolves (AI or fallback). */
 export async function aiReply({ card, student, lang }) {
   const sample = await cap('sample');
-  if (!sample?.json) return { ...fallbackReply(card), by: 'auto' };
+  const base = fallbackReply(card);
+  const learned = learnedChoice(card, student, base.action);
+  if (!sample?.json) {
+    if (learned && learned.action !== base.action) {
+      base.steps = [STRATEGY_STEP[learned.action], ...base.steps.filter((x) => x.emoji !== STRATEGY_STEP[learned.action].emoji)].slice(0, 3);
+      base.action = learned.action;
+    }
+    return { ...base, by: 'auto', ...(learned?.why ? { why: learned.why, learned: true } : {}) };
+  }
   const label = card.label?.[lang] || card.label?.ar || card.label?.en || '';
   const level = student?.level || 2;
   const info = student?.info || {};
+  const learnedNote = learned
+    ? `The app has learned from this child's history which calming strategy works: ${STRATEGIES.map((k) => `${STRATEGY_META[k].en} helped ${learned.stats[k].helped}/${learned.stats[k].tried}`).join('; ')}. Use action "${learned.action}" and make the first step match it.`
+    : '';
   const profile = [
     info.calmers && `What helps this child calm down (from parents): ${info.calmers}`,
     info.sensory && `Sensory sensitivities: ${info.sensory}`,
@@ -53,6 +85,7 @@ export async function aiReply({ card, student, lang }) {
   const prompt = `You are the classroom helper for a student on the autism spectrum (age 6-14). You answer INSTEAD of the teacher.
 The student just tapped this picture card: "${label}" (category: ${card.category}).
 ${profile}
+${learnedNote}
 Tell the student exactly what to do right now. Write in ${LANG_NAME[lang]}:
 - "text": one short calm sentence (max ${MAX_WORDS[level]} words) that names the feeling or need and gives the plan.
 - "steps": 1 to 3 tiny concrete actions, each max ${MAX_WORDS[level]} words, each with one emoji. Use what helps this child when known.
@@ -69,21 +102,34 @@ Return only JSON: {"emoji":"…","text":"…","steps":[{"emoji":"…","text":"�
         text: r.text.trim().slice(0, 160),
         steps: (Array.isArray(r.steps) ? r.steps : []).filter((x) => x && typeof x.text === 'string' && x.text.trim())
           .slice(0, 3).map((x) => ({ emoji: one(x.emoji), text: x.text.trim().slice(0, 100) })),
-        action: ACTIONS.includes(r.action) ? r.action : 'none',
+        action: learned ? learned.action : ACTIONS.includes(r.action) ? r.action : 'none',
         by: 'ai',
+        ...(learned?.why ? { why: learned.why, learned: true } : {}),
       };
     }
   } catch (e) { /* fall back */ }
-  return { ...fallbackReply(card), by: 'auto' };
+  if (learned && learned.action !== base.action) {
+    base.steps = [STRATEGY_STEP[learned.action], ...base.steps].slice(0, 3);
+    base.action = learned.action;
+  }
+  return { ...base, by: 'auto', ...(learned?.why ? { why: learned.why, learned: true } : {}) };
 }
 
 /**
  * Simplify a teacher instruction into short steps for one student profile.
  * @returns {Promise<{steps:{text:string,emoji:string}[], by:'ai'|'rules'}>}
  */
-export async function aiSimplify({ text, level = 2, lang = 'ar', style = 'pictures', names = [], useAi = true }) {
+export async function aiSimplify({ text, level = 2, lang = 'ar', style = 'pictures', names = [], useAi = true, studentIds = [] }) {
   const sample = useAi ? await cap('sample') : null;
+  const state = getState();
+  const examples = teacherExamples(state, { lang, level });
+  const stuck = [...new Set(studentIds.flatMap((id) => stuckSteps(state, id)))].slice(0, 5);
+  const learnedFrom = { examples: examples.length, stuck: stuck.length };
   if (sample?.json) {
+    const exNote = examples.length
+      ? `The teacher corrected earlier AI steps like this; follow her style:\n${examples.map((e) => `- AI wrote: ${e.before.join(' | ')}\n  Teacher changed to: ${e.after.join(' | ')}`).join('\n')}`
+      : '';
+    const stuckNote = stuck.length ? `These students got stuck on steps like: ${stuck.map((x) => `"${x}"`).join(', ')}. Split similar steps into smaller, more concrete ones.` : '';
     const styleNote = {
       pictures: 'Each step will be shown with one picture, so keep the words very concrete.',
       flashcards: 'Each step becomes a flip card (picture on the front, the step on the back): 2-5 words per step.',
@@ -94,6 +140,8 @@ Instruction (may contain filler words or the student's name): """${text.slice(0,
 Write the steps in ${LANG_NAME[lang]}. Language level ${level} of 3 (1 = fewest words). Max ${MAX_WORDS[level]} words per step.
 Rules: one action per step, in order; imperative verbs; literal words (no idioms); numbers as digits; drop politeness, names and filler; do not add actions that were not asked; 2-8 steps. ${styleNote}
 For each step pick one emoji that shows the action or object.
+${exNote}
+${stuckNote}
 Return only JSON: {"steps":[{"text":"...","emoji":"..."}]}`;
     try {
       const r = await sample.json(prompt, { modelTier: 'default' });
@@ -101,8 +149,28 @@ Return only JSON: {"steps":[{"text":"...","emoji":"..."}]}`;
         .filter((s) => s && typeof s.text === 'string' && s.text.trim())
         .slice(0, 10)
         .map((s) => ({ text: s.text.trim(), emoji: typeof s.emoji === 'string' && s.emoji ? [...s.emoji][0] : iconFor(s.text) }));
-      if (steps.length) return { steps, by: 'ai' };
+      if (steps.length) return { steps, by: 'ai', learnedFrom };
     } catch (e) { /* fall back */ }
   }
-  return { steps: simplify(text, { level, names }).steps, by: 'rules' };
+  // Without AI: if the students struggled before, use a simpler language level.
+  const lvl = stuck.length >= 2 ? Math.max(1, level - 1) : level;
+  return { steps: simplify(text, { level: lvl, names }).steps, by: 'rules', learnedFrom };
+}
+
+/**
+ * Morning briefing for the teacher from per-student patterns (already computed, aggregated facts only).
+ * @returns {Promise<{items:{name:string,text:string}[], suggestion:string}|null>}
+ */
+export async function aiBriefing({ facts, lang }) {
+  const sample = await cap('sample');
+  if (!sample?.json || !facts.length) return null;
+  const prompt = `You help a special-education teacher start her day. Below are observed patterns from the last 7 days (counts from a communication app; not diagnoses).
+${facts.map((f) => `Student ${f.name}: ${f.items.map((i) => `${i.text} (${i.evidence})`).join('; ')}${f.suggestion ? ` | rule suggestion: ${f.suggestion}` : ''}`).join('\n')}
+Write in ${LANG_NAME[lang]}: for up to 3 students, one short, kind, factual sentence each about what to watch for today; then ONE practical suggestion for the class. No diagnoses, no labels, no medical words.
+Return only JSON: {"items":[{"name":"...","text":"..."}],"suggestion":"..."}`;
+  try {
+    const r = await sample.json(prompt, { modelTier: 'default' });
+    if (r && Array.isArray(r.items)) return { items: r.items.filter((x) => x?.text).slice(0, 3), suggestion: typeof r.suggestion === 'string' ? r.suggestion : '' };
+  } catch (e) { /* fall back */ }
+  return null;
 }

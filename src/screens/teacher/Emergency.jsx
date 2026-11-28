@@ -25,6 +25,15 @@ export default function Emergency({ onClose, defaultStudent }) {
       {students.length > 1 && <StudentChips students={students} value={sid} onChange={(id) => { setSid(id); setSent(false); }} />}
       {!student ? <div className="muted">{t('noStudentsYet')}</div> : (
         <>
+          {(student.info?.conditions || student.info?.medications || student.info?.emergencyPlan || student.info?.medical) && (
+            <div className="medical-box">
+              <b>⚕️ {t('medicalInfo')}</b>
+              {student.info.conditions && <div><b>{t('conditions')}:</b> {student.info.conditions}</div>}
+              {student.info.medications && <div><b>💊</b> {student.info.medications}</div>}
+              {student.info.medical && <div><b>⚠️</b> {student.info.medical}</div>}
+              {student.info.emergencyPlan && <div><b>🚑 {t('emergencyPlan')}:</b> {student.info.emergencyPlan}</div>}
+            </div>
+          )}
           {parents.length === 0 && !extra && <div className="warn-box">{t('noParentLinked')} <span className="code-badge">{student.code}</span></div>}
           {parents.map((p) => (
             <div key={p.id} className="sos-card">

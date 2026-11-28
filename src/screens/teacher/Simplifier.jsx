@@ -65,14 +65,21 @@ export default function Simplifier({ studentId }) {
     const out = [];
     for (const [key, list] of Object.entries(byKey)) {
       const [lg, lvl, style] = key.split('|');
-      const r = await aiSimplify({ text: instruction, level: Number(lvl), lang: lg, style, names, useAi: settings.aiSimplify });
-      out.push({ key, studentIds: list.map((s) => s.id), lang: lg, level: Number(lvl), style, steps: r.steps, by: r.by });
+      const r = await aiSimplify({ text: instruction, level: Number(lvl), lang: lg, style, names, useAi: settings.aiSimplify, studentIds: list.map((s) => s.id) });
+      out.push({ key, studentIds: list.map((s) => s.id), lang: lg, level: Number(lvl), style, steps: r.steps, by: r.by, original: r.steps.map((x) => x.text), learnedFrom: r.learnedFrom });
     }
     return out;
   };
 
   const sendGroups = (gs, instruction) => {
     let n = 0;
+    // Learn from the teacher: keep what the AI wrote and what she changed it to.
+    gs.forEach((g) => {
+      const after = g.steps.map((x) => x.text.trim()).filter(Boolean);
+      if (g.by === 'ai' && g.original && after.join('|') !== g.original.join('|')) {
+        actions.addExample({ lang: g.lang, level: g.level, style: g.style, input: instruction.slice(0, 300), before: g.original, after });
+      }
+    });
     gs.forEach((g) => g.studentIds.forEach((sid) => {
       const steps = g.steps.filter((s) => s.text.trim());
       if (steps.length) { actions.sendInstruction(sid, instruction, steps, g.lang, g.by === 'ai' ? 'ai' : 'teacher'); n++; }
@@ -138,6 +145,9 @@ export default function Simplifier({ studentId }) {
             <span className="pill primary">{LS_ICON[g.style]} {t('ls_' + g.style)}</span>
             <span className="pill">{t('languageLevel')} {g.level}</span>
             <span className="pill">{g.by === 'ai' ? '🤖 AI' : '⚙️'}</span>
+            {g.learnedFrom && (g.learnedFrom.examples > 0 || g.learnedFrom.stuck > 0) && (
+              <span className="pill ok" title={t('learnedHint')}>🧠 {t('learnedFromYou')}: {g.learnedFrom.examples} • {t('hardSteps')}: {g.learnedFrom.stuck}</span>
+            )}
           </div>
           {g.by !== 'ai' && settings.aiSimplify && <div className="small muted" style={{ marginBottom: 6 }}>{t('aiUnavailable')}</div>}
           {g.steps.map((s, i) => (

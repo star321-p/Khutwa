@@ -40,6 +40,7 @@ function empty() {
     reports: [],
     photos: [],
     alerts: [],
+    examples: [], // teacher corrections of AI steps (the simplifier learns from them)
   };
 }
 
@@ -215,6 +216,19 @@ export const actions = {
     });
     return id;
   },
+  // 👍/👎 from the student on whether the helper's suggestion helped
+  setFeedback: (reqId, value) =>
+    setState((s) => {
+      const r = s.requests.find((x) => x.id === reqId);
+      if (r) { r.feedback = value; r.feedbackAt = Date.now(); }
+      return s;
+    }),
+  // the simplifier learns from how the teacher edits AI steps
+  addExample: (ex) =>
+    setState((s) => {
+      s.examples = [...(s.examples || []), { id: uid(), ts: Date.now(), ...ex }].slice(-60);
+      return s;
+    }),
   markRequestSeen: (id) =>
     setState((s) => {
       const r = s.requests.find((x) => x.id === id);
@@ -341,6 +355,7 @@ export const actions = {
       const ins = s.instructions.find((x) => x.id === instrId);
       if (ins) {
         ins.steps[idx].done = !ins.steps[idx].done;
+        ins.steps[idx].doneAt = ins.steps[idx].done ? Date.now() : null;
         if (ins.steps.every((x) => x.done)) ins.completedAt = Date.now();
       }
       return s;
