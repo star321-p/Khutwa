@@ -11,8 +11,8 @@ export const stratKey = (studentId, date = todayStr()) => `${studentId}:${date}`
 
 export const DEFAULT_SETTINGS = {
   photosAllowed: true, tts: true, aiReplies: true, aiSimplify: true,
-  startKeyword: { ar: 'خطوة ابدأ', en: 'khutwa start' },
-  stopKeyword: { ar: 'خطوة انتهى', en: 'khutwa stop' },
+  startKeyword: { ar: 'خطواتي ابدأ', en: 'my steps start' },
+  stopKeyword: { ar: 'خطواتي انتهى', en: 'my steps stop' },
 };
 export const defaultCards = () => Object.fromEntries(DEFAULT_CARDS.map((c) => [c.id, c]));
 

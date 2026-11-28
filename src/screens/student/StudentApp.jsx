@@ -96,7 +96,6 @@ function Talk({ student, say, aiOn, onModal, onAction }) {
   const { lang } = useT();
   const cards = useStore((s) => s.cards);
   const [sent, setSent] = useState(null); // { card, reqId }
-  const [picked, setPicked] = useState(null);
   const board = student.board.map((id) => cards[id]).filter(Boolean);
   const groups = Object.keys(CATEGORIES).map((k) => ({ k, items: board.filter((c) => c.category === k) })).filter((g) => g.items.length);
 
@@ -104,10 +103,8 @@ function Talk({ student, say, aiOn, onModal, onAction }) {
     vibrate(30);
     say(cardLabel(card.label, lang, student));
     const reqId = actions.sendRequest(student.id, card);
-    setPicked(card.id);
+    setSent({ card, reqId });
     onModal(true);
-    // a short, visible "selected ✓" on the tile before the confirmation opens
-    setTimeout(() => { setSent({ card, reqId }); setPicked(null); }, 450);
     if (aiOn) {
       aiReply({ card, student, lang }).then((reply) => {
         // The teacher may have answered first; never overwrite a human reply.
@@ -124,7 +121,7 @@ function Talk({ student, say, aiOn, onModal, onAction }) {
           <div className="cat-title"><span className="cat-dot" style={{ background: CATEGORIES[g.k].color }} />{CATEGORIES[g.k][lang]}</div>
           <div className="aac-grid">
             {g.items.map((c) => (
-              <button key={c.id} className={`aac ${picked === c.id ? 'picked' : ''}`} style={{ '--cat': CATEGORIES[c.category]?.color }} onClick={() => tap(c)} aria-pressed={picked === c.id}>
+              <button key={c.id} className="aac" style={{ background: CATEGORIES[c.category]?.color || 'var(--surface)' }} onClick={() => tap(c)}>
                 <Sym item={c} />
                 <span>{cardLabel(c.label, lang, student)}</span>
               </button>

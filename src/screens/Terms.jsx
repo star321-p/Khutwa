@@ -4,7 +4,7 @@ import { Modal } from '../components.jsx';
 // Plain-language terms and privacy policy. A starting text to review with the school and a lawyer.
 const SECTIONS = {
   ar: [
-    ['من نحن وما الهدف', 'خطوة أداة تعليمية مساعدة لدعم تواصل الطلاب ذوي اضطراب طيف التوحد مع معلماتهم وأهلهم. التطبيق لا يقدّم تشخيصًا طبيًا أو نفسيًا، ولا يحل محل المختصين.'],
+    ['من نحن وما الهدف', 'خطواتي أداة تعليمية مساعدة لدعم تواصل الطلاب ذوي اضطراب طيف التوحد مع معلماتهم وأهلهم. التطبيق لا يقدّم تشخيصًا طبيًا أو نفسيًا، ولا يحل محل المختصين.'],
     ['البيانات التي نجمعها', 'أسماء المستخدمين، الاسم، رقم الهاتف للطوارئ، معلومات الطفل التي يضيفها الأهل، اختيارات الطالب على لوحة التواصل، الجدول، ملاحظات المعلمة، التقارير، والصور فقط إذا سمحت المدرسة والأهل.'],
     ['كيف نستخدمها', 'لعرضها على المعلمة والأهل المرتبطين بالطفل فقط، ولإعداد التقرير اليومي وتكييف التعليمات. لا نبيع البيانات ولا نستخدمها للإعلانات.'],
     ['الذكاء الاصطناعي', 'عند تفعيله، يُرسل نص الطلب أو التعليمة (بدون كلمات المرور أو أرقام الهواتف) إلى نموذج Claude لإعداد رد قصير أو خطوات مبسطة. المعلمة ترى كل رد ويمكنها تعديله أو إيقاف الميزة.'],
@@ -16,7 +16,7 @@ const SECTIONS = {
     ['حدود المسؤولية', 'التطبيق نموذج أولي مخصص للعرض في هاكاثون. زر الطوارئ يساعد في الوصول السريع لرقم الأهل وإرسال تنبيه، ولا يغني عن إجراءات الطوارئ الرسمية في المدرسة.'],
   ],
   en: [
-    ['Who we are', 'Khutwa (Step) is an assistive learning tool that helps students on the autism spectrum communicate with their teachers and families. It does not provide medical or psychological diagnosis and does not replace specialists.'],
+    ['Who we are', 'My Steps is an assistive learning tool that helps students on the autism spectrum communicate with their teachers and families. It does not provide medical or psychological diagnosis and does not replace specialists.'],
     ['Data we collect', "Usernames, names, an emergency phone number, child information added by parents, the student's board selections, schedules, teacher notes, reports, and photos only when the school and parents allow it."],
     ['How we use it', 'Only to show it to the teacher and the parents linked to the child, to prepare the daily report and to adapt instructions. We never sell data or use it for ads.'],
     ['Artificial intelligence', 'When enabled, the request or instruction text (never passwords or phone numbers) is sent to the Claude model to prepare a short reply or simplified steps. The teacher sees every reply and can edit it or turn the feature off.'],

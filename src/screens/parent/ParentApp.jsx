@@ -21,7 +21,7 @@ export default function ParentApp() {
   if (!student) return <div className="empty"><button className="btn" onClick={actions.logout}>{t('logout')}</button></div>;
 
   return (
-    <div className="app" data-role="parent">
+    <div className="app">
       <TopBar
         title={<span className="row"><Avatar student={student} />{L(student.name)}</span>}
         right={<><LangToggle /><button className="btn" style={{ minHeight: 44 }} onClick={actions.logout}>🚪 <span className="hide-sm">{t('logout')}</span></button></>}
@@ -30,7 +30,6 @@ export default function ParentApp() {
         {!student.learningStyleSetAt && tab !== 'child' && (
           <button className="warn-box block-btn" onClick={() => setTab('child')}>📝 {t('completeInfo')} ➜</button>
         )}
-        {tab === 'reports' && <ParentHome student={student} />}
         {tab === 'reports' && <ParentReports reports={reports} />}
         {tab === 'program' && <WeeklyProgram studentId={student.id} />}
         {tab === 'child' && <ChildProfile student={student} />}
@@ -230,37 +229,6 @@ function WeeklyProgram({ studentId }) {
         <ActivityPicker title={`${t('addActivity')} — ${WEEKDAYS[day][lang]}`} onClose={() => setAdding(false)}
           onPick={(act) => { save([...items, { ...act, uid: uid(), status: 'todo', needHelp: false, time: '' }]); setAdding(false); }} />
       )}
-    </>
-  );
-}
-
-/** Parent home: how today is going, at a glance (recorded data only). */
-function ParentHome({ student }) {
-  const { t, L, lang } = useT();
-  const me = useStore((s) => s.accounts[s.session.accountId]);
-  const items = useStore((s) => s.schedules[student.id]?.items || []);
-  const lastFeeling = useStore((s) => [...s.requests].reverse().find((r) => r.studentId === student.id && r.card.category === 'feeling' && new Date(r.ts).toDateString() === new Date().toDateString()));
-  const requestsToday = useStore((s) => s.requests.filter((r) => r.studentId === student.id && new Date(r.ts).toDateString() === new Date().toDateString()).length);
-  const done = items.filter((i) => i.status === 'done').length;
-  const cur = items.find((i) => i.status !== 'done');
-  const pct = items.length ? Math.round((done / items.length) * 100) : 0;
-  return (
-    <>
-      <div className="hello">
-        <span className="avatar" style={{ background: 'var(--lavender-soft)' }}>👨‍👩‍👧</span>
-        <div><b>{lang === 'ar' ? 'أهلًا' : 'Hello'}، {me?.name}</b><div className="muted">{L(student.name)} • {t('today')}</div></div>
-      </div>
-      <div className="card today-card" style={{ marginBottom: 16 }}>
-        <div className="row"><b className="grow">📍 {t('todayProgress')}</b><span className="pill ok">{done}/{items.length}</span></div>
-        <div className="meter" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${pct}%` }} /></div>
-        {cur ? (
-          <div className="row-now"><Sym item={cur} /><div><div className="small muted">{t('now')}</div><b>{L(cur.label)}</b></div></div>
-        ) : items.length ? <b>🌟 {t('allDone')}</b> : null}
-        <div className="dash" style={{ marginBottom: 0 }}>
-          <div className="dash-tile t-lav"><span className="ic">{lastFeeling ? lastFeeling.card.emoji : '—'}</span><span><span className="l">{lang === 'ar' ? 'آخر شعور اختاره' : 'Last feeling chosen'}</span><br /><b>{lastFeeling ? L(lastFeeling.card.label) : '—'}</b></span></div>
-          <div className="dash-tile t-blue"><span className="ic">💬</span><span><span className="v">{requestsToday}</span><br /><span className="l">{lang === 'ar' ? 'رسائل اليوم' : 'Messages today'}</span></span></div>
-        </div>
-      </div>
     </>
   );
 }

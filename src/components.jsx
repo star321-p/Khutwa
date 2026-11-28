@@ -29,9 +29,9 @@ export function useTheme(colorId, lowStim = false) {
     const root = document.documentElement.style;
     const hex = colorHex(colorId);
     root.setProperty('--primary', hex);
-    root.setProperty('--primary-soft', `color-mix(in srgb, ${hex} 14%, #ffffff)`);
-    root.setProperty('--bg', `color-mix(in srgb, ${hex} 4%, #f4f7fb)`);
-    root.setProperty('--accent', `color-mix(in srgb, ${hex} 50%, #7366c7)`);
+    root.setProperty('--primary-soft', `color-mix(in srgb, ${hex} 15%, #fbfaf6)`);
+    root.setProperty('--bg', `color-mix(in srgb, ${hex} 5%, #f3f1eb)`);
+    root.setProperty('--accent', `color-mix(in srgb, ${hex} 55%, #e6a85c)`);
     return () => ['--primary', '--primary-soft', '--bg', '--accent'].forEach((k) => root.removeProperty(k));
   }, [colorId]);
 }

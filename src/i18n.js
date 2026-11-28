@@ -1,9 +1,6 @@
 // UI strings. Use t('key') from the store hook; labels in data use { ar, en } objects.
 export const STRINGS = {
-  appName: { ar: 'خطوة', en: 'Khutwa' },
-  roleStudentD: { ar: 'أتكلم بالصور، يومي، مهمتي', en: 'Talk with pictures, my day, my task' },
-  roleTeacherD: { ar: 'الطلبات، الجدول، التعليمات، التقارير', en: 'Requests, schedule, instructions, reports' },
-  roleParentD: { ar: 'التقارير، برنامج الأسبوع، معلومات الطفل', en: 'Reports, weekly program, child info' },
+  appName: { ar: 'خطواتي', en: 'My Steps' },
   tagline: { ar: 'تواصل • روتين • هدوء', en: 'Communicate • Routine • Calm' },
   whoAreYou: { ar: 'من يستخدم التطبيق الآن؟', en: 'Who is using the app?' },
   student: { ar: 'طالب', en: 'Student' },
