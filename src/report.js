@@ -1,7 +1,7 @@
 // Builds a DRAFT daily report from what was actually recorded today.
 // It never interprets or diagnoses: feelings are reported as "selected" cards,
 // everything else comes from the schedule and the teacher's own notes.
-import { todayStr } from './store.js';
+import { todayStr, stratKey } from './store.js';
 import { CALM_STRATEGIES } from './data/seed.js';
 
 const isToday = (ts, date) => todayStr(new Date(ts)) === date;
@@ -16,7 +16,7 @@ export function buildDraft(state, studentId, lang, date = todayStr()) {
   const reqs = state.requests.filter((r) => r.studentId === studentId && isToday(r.ts, date));
   const items = state.schedules[studentId]?.items || [];
   const obs = state.observations.filter((o) => o.studentId === studentId && isToday(o.ts, date));
-  const strategies = state.strategies[`${studentId}|${date}`] || [];
+  const strategies = state.strategies[stratKey(studentId, date)] || [];
   const photos = state.photos.filter((p) => p.studentId === studentId && p.date === date);
 
   // feelings selected
@@ -72,7 +72,7 @@ export function buildDraft(state, studentId, lang, date = todayStr()) {
   return {
     mood, participated, completed, help, breaks, requests, stress,
     strategies: strategiesOut, observations,
-    photoIds: state.settings.photosAllowed ? photos.map((p) => p.id) : [],
+    photoIds: state.meta.settings.photosAllowed ? photos.map((p) => p.id) : [],
     lang,
   };
 }

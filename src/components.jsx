@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { useT, actions } from './store.js';
 import { ICON_PICKER, colorHex } from './data/seed.js';
+import { cap } from './cap.js';
 
 /** Renders a picture symbol: uploaded photo if present, otherwise emoji. */
 export function Sym({ item, className = '', style }) {
@@ -18,14 +19,18 @@ export function Avatar({ student, className = '' }) {
 }
 
 /** Switch the app accent to a student's favorite color while mounted. */
-export function useTheme(colorId) {
+export function useTheme(colorId, lowStim = false) {
+  useEffect(() => {
+    document.documentElement.classList.toggle('low-stim', !!lowStim);
+    return () => document.documentElement.classList.remove('low-stim');
+  }, [lowStim]);
   useEffect(() => {
     if (!colorId) return;
     const root = document.documentElement.style;
     const hex = colorHex(colorId);
     root.setProperty('--primary', hex);
-    root.setProperty('--primary-soft', `color-mix(in srgb, ${hex} 16%, white)`);
-    root.setProperty('--bg', `color-mix(in srgb, ${hex} 5%, #f7f6f2)`);
+    root.setProperty('--primary-soft', `color-mix(in srgb, ${hex} 15%, #fbfaf6)`);
+    root.setProperty('--bg', `color-mix(in srgb, ${hex} 5%, #f3f1eb)`);
     root.setProperty('--accent', `color-mix(in srgb, ${hex} 55%, #e6a85c)`);
     return () => ['--primary', '--primary-soft', '--bg', '--accent'].forEach((k) => root.removeProperty(k));
   }, [colorId]);
@@ -219,4 +224,28 @@ export function useHold(onDone, ms = 1500) {
     holding,
     handlers: { onPointerDown: start, onPointerUp: stop, onPointerLeave: stop, onPointerCancel: stop, onContextMenu: (e) => e.preventDefault() },
   };
+}
+
+/** Upload a short video clip (claude.ai asset store). Hidden where uploads aren't available. */
+export function VideoButton({ onUploaded, label, has }) {
+  const ref = useRef();
+  const [assets, setAssets] = useState(undefined);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { cap('assets').then(setAssets); }, []);
+  if (!assets) return null;
+  return (
+    <>
+      <button type="button" className={`iconbtn sm ${has ? 'on-video' : ''}`} title={label} aria-label={label} disabled={busy} onClick={() => ref.current.click()}>
+        {busy ? '…' : '🎬'}
+      </button>
+      <input ref={ref} type="file" accept="video/mp4,video/webm,video/*" hidden onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f || f.size > 20 * 1024 * 1024) return;
+        setBusy(true);
+        try { const r = await assets.upload(f); onUploaded(r.url); } catch (err) { console.warn('upload failed', err?.code); }
+        setBusy(false);
+      }} />
+    </>
+  );
 }

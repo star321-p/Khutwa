@@ -1,107 +1,71 @@
 import { useSyncExternalStore, useCallback, useRef } from 'react';
-import { DEFAULT_CARDS, DEMO_STUDENTS, defaultScheduleItems, weekPlanItems } from './data/seed.js';
+import { DEFAULT_CARDS, defaultScheduleItems } from './data/seed.js';
 import { STRINGS } from './i18n.js';
+import { startSync, pushDiff } from './sync.js';
 
-const KEY = 'mysteps-v2';
+const KEY = 'mysteps-v3';
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 export const todayStr = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const stratKey = (studentId, date = todayStr()) => `${studentId}:${date}`;
 
-function minutesAgo(m) {
-  return Date.now() - m * 60000;
-}
+export const DEFAULT_SETTINGS = {
+  photosAllowed: true, tts: true, aiReplies: true, aiSimplify: true,
+  startKeyword: { ar: 'خطواتي ابدأ', en: 'my steps start' },
+  stopKeyword: { ar: 'خطواتي انتهى', en: 'my steps stop' },
+};
+export const defaultCards = () => Object.fromEntries(DEFAULT_CARDS.map((c) => [c.id, c]));
 
-function seed() {
-  const cards = {};
-  DEFAULT_CARDS.forEach((c) => (cards[c.id] = c));
-  const boardIds = DEFAULT_CARDS.map((c) => c.id);
-  const today = todayStr();
-  const students = DEMO_STUDENTS.map((s) => ({ ...s, board: [...boardIds], parentId: s.id === 's1' ? 'p1' : null }));
-  const schedules = {};
-  const wd = new Date().getDay();
-  // Ahmed's parents already entered a weekly program; today's schedule comes from it.
-  const weekly = { s1: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, weekPlanItems(d)])) };
-  students.forEach((s) => (schedules[s.id] = { date: today, items: s.id === 's1' ? weekPlanItems(wd) : defaultScheduleItems() }));
-  // Make Ahmed's morning partly done for a realistic demo
-  schedules.s1.items.slice(0, 4).forEach((it) => (it.status = 'done'));
-  schedules.s1.items[3].needHelp = true;
-
-  const snap = (id) => {
-    const c = cards[id];
-    return { id: c.id, emoji: c.emoji, label: c.label, category: c.category };
-  };
-  const requests = [
-    { id: uid(), studentId: 's1', card: snap('happy'), ts: minutesAgo(170), status: 'replied', reply: { emoji: '💛', text: { ar: 'أحسنت لأنك أخبرتني', en: 'Well done for telling me' }, ts: minutesAgo(168) }, replySeen: true },
-    { id: uid(), studentId: 's1', card: snap('noise'), ts: minutesAgo(120), status: 'replied', reply: { emoji: '🎧', text: { ar: 'خذ سماعات الأذن', en: 'Take your headphones' }, ts: minutesAgo(119) }, replySeen: true },
-    { id: uid(), studentId: 's1', card: snap('break'), ts: minutesAgo(95), status: 'replied', reply: { emoji: '🛋️', text: { ar: 'يمكنك الذهاب إلى ركن الهدوء', en: 'You can go to the calm corner' }, ts: minutesAgo(94) }, replySeen: true },
-    { id: uid(), studentId: 's1', card: snap('calm'), ts: minutesAgo(80), status: 'seen', replySeen: true },
-    { id: uid(), studentId: 's2', card: snap('water'), ts: minutesAgo(30), status: 'new', replySeen: true },
-  ];
-  // Past week of recorded selections for Ahmed (for the teacher's weekly insights).
-  const PAST = [
-    ['happy', 'calm', 'break', 'water'], ['anxious', 'noise', 'break', 'calm', 'help'], ['happy', 'happy', 'bathroom', 'calm'],
-    ['tired', 'break', 'quiet', 'calm'], ['happy', 'calm', 'water'], ['confused', 'help', 'happy', 'break'],
-  ];
-  PAST.forEach((ids, d) => {
-    const base = Date.now() - (6 - d) * 86400000;
-    const day = new Date(base); day.setHours(8, 15, 0, 0);
-    ids.forEach((id, i) => requests.push({ id: uid(), studentId: 's1', card: snap(id), ts: day.getTime() + i * 47 * 60000, status: 'replied', replySeen: true, checkin: i === 0 }));
-  });
-  const pastDate = (n) => todayStr(new Date(Date.now() - n * 86400000));
-  const pastReports = [
-    { n: 1, mood: 'اختار أحمد بطاقات المشاعر التالية خلال اليوم: 😕 أشعر بالحيرة (1)، 😊 أنا سعيد (1).', obs: '• شارك أحمد في حلقة الصباح ورفع يده للإجابة مرتين 🌟', comp: 'أكمل أحمد 9 من 10 أنشطة.' },
-    { n: 2, mood: 'اختار أحمد بطاقات المشاعر التالية خلال اليوم: 😊 أنا سعيد (1)، 😌 أشعر بالهدوء (1).', obs: '• رسم أحمد لوحة جميلة في حصة الفن وأراها لأصدقائه.', comp: 'أكمل أحمد 10 من 10 أنشطة.' },
-  ];
-  const observations = [
-    { id: uid(), studentId: 's1', ts: minutesAgo(118), type: 'stress', text: { ar: 'انزعج أحمد من صوت الجرس أثناء حصة العربية.', en: 'Ahmed was bothered by the bell sound during Arabic class.' } },
-    { id: uid(), studentId: 's1', ts: minutesAgo(90), type: 'calm', text: { ar: 'ساعدته سماعات الأذن وخمس دقائق في ركن الهدوء.', en: 'Headphones and five minutes in the calm corner helped.' } },
-    { id: uid(), studentId: 's1', ts: minutesAgo(60), type: 'achievement', text: { ar: 'استخدم أحمد بطاقة "أحتاج استراحة" بنفسه لأول مرة!', en: 'Ahmed used the "I need a break" card on his own for the first time!' } },
-  ];
+// No demo people: the app starts empty and fills from real accounts.
+function empty() {
   return {
+    // device-only
     lang: 'ar',
-    session: { role: null, studentId: null },
-    settings: { teacherPin: '1234', parentPin: '0000', parentCanSeeSchedule: true, photosAllowed: true, tts: true },
-    teacherName: { ar: 'أ. سارة', en: 'Ms. Sara' },
-    parents: [{ id: 'p1', name: { ar: 'والدة أحمد', en: "Ahmed's mother" }, studentId: 's1' }],
-    cards,
-    students,
-    schedules,
-    changes: [],
-    requests,
+    session: { role: null, accountId: null, studentId: null },
+    device: { studentId: null },
+    sync: { mode: 'local', ready: false },
+    // shared
+    meta: { settings: DEFAULT_SETTINGS },
+    accounts: {},
+    cards: defaultCards(),
+    students: [],
+    schedules: {},
+    weekly: {},
+    strategies: {},
+    requests: [],
+    messages: [],
+    observations: [],
     instructions: [],
-    observations,
-    strategies: { [`s1|${today}`]: ['headphones', 'corner'] },
+    changes: [],
+    reports: [],
     photos: [],
-    reports: pastReports.map((r) => ({
-      id: uid(), studentId: 's1', date: pastDate(r.n), status: 'approved', approvedAt: Date.now() - r.n * 86400000, parentSeen: true,
-      content: { lang: 'ar', mood: r.mood, participated: 'جميع أنشطة اليوم.', completed: r.comp, help: 'لا يوجد.', breaks: 'طلب أحمد استراحة مرة واحدة باستخدام البطاقات — هذه مهارة تواصل رائعة.', requests: 'استخدم أحمد لوحة التواصل 4 مرات.', stress: 'لم تُلاحظ لحظات ضيق.', strategies: '🌬️ التنفس العميق.', observations: r.obs, photoIds: [] },
-    })),
-    weekly,
-    device: { studentId: null, parentStudentId: null },
-    messages: [
-      { id: uid(), studentId: 's1', from: 'parent', text: 'صباح الخير، أحمد لم ينم جيدًا البارحة. شكرًا لكم 🌷', ts: minutesAgo(200), read: true },
-      { id: uid(), studentId: 's1', from: 'teacher', text: 'صباح النور، شكرًا للتنبيه. سنمنحه استراحات إضافية اليوم 💛', ts: minutesAgo(190), read: true },
-    ],
+    alerts: [],
   };
 }
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return rollDay(JSON.parse(raw));
+    if (raw) {
+      const s = { ...empty(), ...JSON.parse(raw) };
+      s.cards = { ...defaultCards(), ...s.cards };
+      s.meta = { ...s.meta, settings: { ...DEFAULT_SETTINGS, ...(s.meta?.settings || {}) } };
+      s.sync = { mode: 'local', ready: false };
+      return rollDay(s);
+    }
   } catch (e) { /* ignore */ }
-  return seed();
+  return empty();
 }
 
-// When a new day starts, reset schedule progress (keep the activities).
-function rollDay(s) {
+// When a new day starts, today's schedule comes from the weekly program (or yesterday's list), reset.
+export function rollDay(s) {
   const today = todayStr();
   for (const id of Object.keys(s.schedules)) {
     const sch = s.schedules[id];
-    if (sch.date !== today) {
+    if (sch && sch.date !== today) {
       const plan = s.weekly?.[id]?.[new Date().getDay()];
-      const base = plan && plan.length ? plan : sch.items;
-      s.schedules[id] = { date: today, items: base.map((it) => ({ ...it, status: 'todo', needHelp: false, changedFrom: undefined })) };
+      const base = plan && plan.length ? plan : sch.items || [];
+      s.schedules[id] = { date: today, items: base.map((it) => ({ ...it, status: 'todo', needHelp: false, changedFrom: null })) };
     }
   }
   return s;
@@ -109,38 +73,47 @@ function rollDay(s) {
 
 let state = load();
 const listeners = new Set();
-let lastError = null;
+const notify = () => listeners.forEach((l) => l());
 
 function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
-    lastError = null;
   } catch (e) {
-    lastError = 'storage';
     try { window.dispatchEvent(new CustomEvent('mysteps-storage-full')); } catch (_) { /* ignore */ }
     console.warn(STRINGS.storageFull[state.lang]);
   }
 }
 
 export function setState(updater) {
+  const prev = state;
   const next = typeof updater === 'function' ? updater(structuredClone(state)) : updater;
   state = next || state;
   persist();
-  listeners.forEach((l) => l());
+  notify();
+  pushDiff(prev, state);
 }
 
 export function getState() {
   return state;
 }
 
-// Live sync between browser tabs/windows (great for demoing student + teacher side by side).
+// Remote changes (other devices) land here without being written back.
+export function applyRemote(patch) {
+  state = { ...state, ...patch };
+  if (patch.schedules) state = rollDay(structuredClone(state));
+  persist();
+  notify();
+}
+
+startSync({ getState, applyRemote, defaults: { settings: DEFAULT_SETTINGS, cards: defaultCards() } });
+
+// Live sync between tabs when running without the shared database.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key !== KEY || !e.newValue) return;
+    if (e.key !== KEY || !e.newValue || state.sync.mode === 'db') return;
     const incoming = JSON.parse(e.newValue);
-    // keep this window's own session & language
-    state = { ...incoming, session: state.session, lang: state.lang, device: state.device };
-    listeners.forEach((l) => l());
+    state = { ...incoming, session: state.session, lang: state.lang, device: state.device, sync: state.sync };
+    notify();
   });
 }
 
@@ -178,33 +151,40 @@ export function useT() {
   return { t, L, lang };
 }
 
-export function resetDemo() {
-  state = seed();
-  persist();
-  listeners.forEach((l) => l());
-}
+export const useSettings = () => useStore((s) => s.meta.settings);
+export const useAccount = () => useStore((s) => s.accounts[s.session.accountId] || null);
+export const parentsOf = (s, studentId) => Object.values(s.accounts).filter((a) => a.role === 'parent' && a.studentId === studentId);
 
-export const getLastError = () => lastError;
+function newCode(s) {
+  const used = new Set(s.students.map((x) => x.code));
+  let c;
+  do c = String(Math.floor(1000 + Math.random() * 9000)); while (used.has(c));
+  return c;
+}
 
 /* ---------- actions ---------- */
 export const actions = {
   setLang: (lang) => setState((s) => ({ ...s, lang })),
-  login: (role, studentId = null) => setState((s) => ({ ...s, session: { role, studentId } })),
-  logout: () => setState((s) => ({ ...s, session: { role: null, studentId: null } })),
+  // session (device-only)
+  loginAccount: (acc) => setState((s) => ({ ...s, session: { role: acc.role, accountId: acc.id, studentId: acc.studentId || null } })),
+  loginStudent: (studentId) => setState((s) => ({ ...s, session: { role: 'student', accountId: null, studentId }, device: { ...s.device, studentId } })),
+  logout: () => setState((s) => ({ ...s, session: { role: null, accountId: null, studentId: null } })),
 
-  registerStudent: ({ name, color, avatar, gender, lang }) => {
-    const id = 's_' + uid();
-    setState((s) => {
-      s.students.push({
-        id, name, color, avatar, gender, lang, level: 2, style: 'one', showPictures: true, parentId: null,
-        board: DEFAULT_CARDS.map((c) => c.id),
-      });
-      s.schedules[id] = { date: todayStr(), items: defaultScheduleItems() };
-      s.device.studentId = id;
-      return s;
-    });
-    return id;
-  },
+  // accounts
+  saveAccount: (acc) => setState((s) => { s.accounts[acc.id] = { ...(s.accounts[acc.id] || {}), ...acc }; return s; }),
+  linkParent: (accountId, studentId) => setState((s) => {
+    if (s.accounts[accountId]) s.accounts[accountId].studentId = studentId;
+    s.session.studentId = studentId;
+    return s;
+  }),
+
+  // emergency alerts to parents
+  sendAlert: (studentId, text) => setState((s) => {
+    s.alerts.push({ id: uid(), studentId, text, ts: Date.now(), ack: false, by: s.session.accountId });
+    return s;
+  }),
+  ackAlert: (id) => setState((s) => { const a = s.alerts.find((x) => x.id === id); if (a) a.ack = true; return s; }),
+
   setDevice: (patch) => setState((s) => ({ ...s, device: { ...s.device, ...patch } })),
   setWeekly: (studentId, weekday, items) =>
     setState((s) => {
@@ -224,14 +204,17 @@ export const actions = {
       return s;
     }),
 
-  sendRequest: (studentId, card) =>
+  sendRequest: (studentId, card) => {
+    const id = uid();
     setState((s) => {
       s.requests.push({
-        id: uid(), studentId, ts: Date.now(), status: 'new', replySeen: true,
-        card: { id: card.id, emoji: card.emoji, img: card.img, label: card.label, category: card.category },
+        id, studentId, ts: Date.now(), status: 'new', replySeen: true,
+        card: { id: card.id, emoji: card.emoji, img: card.img || null, label: card.label, category: card.category },
       });
       return s;
-    }),
+    });
+    return id;
+  },
   markRequestSeen: (id) =>
     setState((s) => {
       const r = s.requests.find((x) => x.id === id);
@@ -260,8 +243,11 @@ export const actions = {
       const i = s.students.findIndex((x) => x.id === stu.id);
       if (i >= 0) s.students[i] = { ...s.students[i], ...stu };
       else {
-        const id = uid();
-        s.students.push({ board: Object.keys(s.cards).filter((k) => !s.cards[k].custom || false), parentId: null, ...stu, id });
+        const id = 's' + uid();
+        s.students.push({
+          board: DEFAULT_CARDS.map((c) => c.id), level: 2, style: 'one', showPictures: true, learningStyle: 'pictures', lowStim: false,
+          color: 'teal', avatar: '⭐', ...stu, id, code: newCode(s), createdAt: Date.now(),
+        });
         s.schedules[id] = { date: todayStr(), items: defaultScheduleItems() };
       }
       return s;
@@ -270,6 +256,7 @@ export const actions = {
     setState((s) => {
       s.students = s.students.filter((x) => x.id !== id);
       delete s.schedules[id];
+      if (s.weekly) delete s.weekly[id];
       return s;
     }),
 
@@ -343,10 +330,10 @@ export const actions = {
       return s;
     }),
 
-  sendInstruction: (studentId, original, steps) =>
+  sendInstruction: (studentId, original, steps, lang = null, by = 'teacher') =>
     setState((s) => {
       s.instructions.forEach((x) => { if (x.studentId === studentId) x.active = false; });
-      s.instructions.push({ id: uid(), studentId, original, ts: Date.now(), active: true, steps: steps.map((st) => ({ ...st, done: false })) });
+      s.instructions.push({ id: uid(), studentId, original, lang, by, ts: Date.now(), active: true, steps: steps.map((st) => ({ ...st, done: false })) });
       return s;
     }),
   completeStep: (instrId, idx) =>
@@ -377,7 +364,7 @@ export const actions = {
     }),
   toggleStrategy: (studentId, stratId) =>
     setState((s) => {
-      const k = `${studentId}|${todayStr()}`;
+      const k = stratKey(studentId);
       const arr = s.strategies[k] || [];
       s.strategies[k] = arr.includes(stratId) ? arr.filter((x) => x !== stratId) : [...arr, stratId];
       return s;
@@ -404,7 +391,7 @@ export const actions = {
   approveReport: (id) =>
     setState((s) => {
       const r = s.reports.find((x) => x.id === id);
-      if (r) { r.status = 'approved'; r.approvedAt = Date.now(); r.parentSeen = false; }
+      if (r) { r.status = 'approved'; r.approvedAt = Date.now(); r.approvedBy = s.session.accountId; r.parentSeen = false; }
       return s;
     }),
   markReportSeen: (id) =>
@@ -425,5 +412,6 @@ export const actions = {
       return s;
     }),
 
-  updateSettings: (patch) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
+  setSchoolCode: (code) => setState((s) => ({ ...s, meta: { ...s.meta, schoolCode: code } })),
+  updateSettings: (patch) => setState((s) => ({ ...s, meta: { ...s.meta, settings: { ...s.meta.settings, ...patch } } })),
 };

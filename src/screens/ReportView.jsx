@@ -8,8 +8,8 @@ export default function ReportView({ report }) {
   const { t, L, lang } = useT();
   const student = useStore((s) => s.students.find((x) => x.id === report.studentId));
   const photos = useStore((s) => s.photos.filter((p) => (report.content.photoIds || []).includes(p.id)));
-  const photosAllowed = useStore((s) => s.settings.photosAllowed);
-  const teacher = useStore((s) => s.teacherName);
+  const photosAllowed = useStore((s) => s.meta.settings.photosAllowed);
+  const teacher = useStore((s) => s.accounts[report.approvedBy]?.name || '');
   const c = report.content;
   return (
     <div className="card report" dir={c.lang === 'ar' ? 'rtl' : 'ltr'}>
@@ -35,7 +35,7 @@ export default function ReportView({ report }) {
           </div>
         </>
       )}
-      <div className="small muted" style={{ marginTop: 16 }}>— {L(teacher)} 💛</div>
+      {teacher && <div className="small muted" style={{ marginTop: 16 }}>— {teacher} 💛</div>}
     </div>
   );
 }

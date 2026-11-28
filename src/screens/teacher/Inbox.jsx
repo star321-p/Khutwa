@@ -44,9 +44,14 @@ export default function Inbox() {
                 {r.status === 'new' && <span className="pill warn">{t('new')}</span>}
               </div>
               <div className="msg">{cardLabel(r.card.label, lang, s)}</div>
-              {r.reply ? (
-                <div className="pill ok">{r.reply.emoji} {L(r.reply.text)}</div>
-              ) : (
+              {r.reply && (
+                <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
+                  <div className={`pill ${r.reply.by === 'teacher' || !r.reply.by ? 'ok' : 'primary'}`} style={{ whiteSpace: 'normal' }}>
+                    {r.reply.by === 'ai' || r.reply.by === 'auto' ? '🤖 ' : ''}{r.reply.emoji} {L(r.reply.text)}
+                  </div>
+                </div>
+              )}
+              {(!r.reply || r.reply.by === 'ai' || r.reply.by === 'auto') && (
                 <button className="btn primary" style={{ minHeight: 40 }} onClick={(e) => { e.stopPropagation(); actions.markRequestSeen(r.id); setReplyTo(r); }}>
                   ↩️ {t('reply')}
                 </button>
@@ -70,7 +75,7 @@ function ReplyModal({ req, onClose }) {
 
   const send = () => {
     const q = picked != null ? QUICK_REPLIES[picked] : null;
-    const reply = q && !text ? { emoji: q.emoji, text: { ar: q.ar, en: q.en }, ...(q.timer ? { timer: q.timer } : {}) } : { emoji, text: text.trim() };
+    const reply = { by: 'teacher', ...(q && !text ? { emoji: q.emoji, text: { ar: q.ar, en: q.en }, ...(q.timer ? { timer: q.timer } : {}) } : { emoji, text: text.trim() }) };
     if (!reply.text) return;
     actions.replyRequest(req.id, reply);
     onClose();

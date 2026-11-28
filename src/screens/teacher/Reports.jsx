@@ -64,7 +64,7 @@ function ReportEditor({ report, onRegenerate, onDone }) {
   const { t } = useT();
   const [c, setC] = useState(report.content);
   const photos = useStore((s) => s.photos.filter((p) => p.studentId === report.studentId && p.date === report.date));
-  const photosAllowed = useStore((s) => s.settings.photosAllowed);
+  const photosAllowed = useStore((s) => s.meta.settings.photosAllowed);
   const warnings = [...new Set(REPORT_FIELDS.flatMap((f) => findNegative(c[f])))];
   const dir = c.lang === 'ar' ? 'rtl' : 'ltr';
 

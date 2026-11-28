@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore, useT, actions, uid } from '../../store.js';
 import { WEEKDAYS, defaultScheduleItems } from '../../data/seed.js';
-import { TopBar, LangToggle, Avatar, Sym, fmtDate, ConfirmButton } from '../../components.jsx';
+import { TopBar, LangToggle, Avatar, Sym, fmtDate, fmtTime, ConfirmButton, Modal, Toggle, VideoButton } from '../../components.jsx';
+import { chime } from '../../tts.js';
+import SecurityCard from '../SecurityCard.jsx';
 import { ActivityPicker } from '../teacher/Schedule.jsx';
 import ReportView from '../ReportView.jsx';
 import Chat from '../Chat.jsx';
@@ -13,7 +15,8 @@ export default function ParentApp() {
   const reports = useStore((s) => s.reports.filter((r) => r.studentId === studentId && r.status === 'approved').sort((a, b) => (a.date < b.date ? 1 : -1)));
   const unseen = reports.filter((r) => !r.parentSeen).length;
   const unreadMsgs = useStore((s) => s.messages.filter((m) => m.studentId === studentId && m.from === 'teacher' && !m.read).length);
-  const [tab, setTab] = useState('reports');
+  const alert = useStore((s) => s.alerts.find((a) => a.studentId === studentId && !a.ack));
+  const [tab, setTab] = useState(student && !student.learningStyleSetAt ? 'child' : 'reports');
 
   if (!student) return <div className="empty"><button className="btn" onClick={actions.logout}>{t('logout')}</button></div>;
 
@@ -21,23 +24,104 @@ export default function ParentApp() {
     <div className="app">
       <TopBar
         title={<span className="row"><Avatar student={student} />{L(student.name)}</span>}
-        right={<><LangToggle /><button className="btn" style={{ minHeight: 44 }} onClick={actions.logout}>🚪 {t('logout')}</button></>}
+        right={<><LangToggle /><button className="btn" style={{ minHeight: 44 }} onClick={actions.logout}>🚪 <span className="hide-sm">{t('logout')}</span></button></>}
       />
       <main className="content">
+        {!student.learningStyleSetAt && tab !== 'child' && (
+          <button className="warn-box block-btn" onClick={() => setTab('child')}>📝 {t('completeInfo')} ➜</button>
+        )}
         {tab === 'reports' && <ParentReports reports={reports} />}
         {tab === 'program' && <WeeklyProgram studentId={student.id} />}
+        {tab === 'child' && <ChildProfile student={student} />}
         {tab === 'chat' && <Chat studentId={student.id} me="parent" />}
       </main>
       <nav className="bottomnav">
         <div className="bottomnav-inner">
-          {[['reports', '📋', t('dailyReports'), unseen], ['program', '🗓️', t('weeklyProgram')], ['chat', '💌', t('messageTeacher'), unreadMsgs]].map(([k, ic, label, b]) => (
+          {[['reports', '📋', t('dailyReports'), unseen], ['program', '🗓️', t('weeklyProgram')], ['child', '🧩', t('childInfo')], ['chat', '💌', t('chat'), unreadMsgs]].map(([k, ic, label, b]) => (
             <button key={k} className={`navbtn ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
               <span className="ic">{ic}</span>{label}{b > 0 && <span className="badge">{b}</span>}
             </button>
           ))}
         </div>
       </nav>
+      {alert && <UrgentAlert alert={alert} />}
     </div>
+  );
+}
+
+function UrgentAlert({ alert }) {
+  const { t, lang } = useT();
+  const teacher = useStore((s) => s.accounts[alert.by]);
+  useEffect(() => {
+    chime(true);
+    const id = setInterval(() => chime(true), 6000);
+    return () => clearInterval(id);
+  }, [alert.id]);
+  return (
+    <Modal>
+      <div className="urgent">
+        <div style={{ fontSize: 64 }}>🚨</div>
+        <h2>{t('urgentFromSchool')}</h2>
+        <p style={{ fontSize: 20, fontWeight: 700 }}>{alert.text}</p>
+        <div className="small muted">{teacher?.name ? `👩‍🏫 ${teacher.name}` : ''}{teacher?.phone ? ` — ` : ''}{teacher?.phone && <span dir="ltr">{teacher.phone}</span>} • {fmtTime(alert.ts, lang)}</div>
+        <button className="btn danger-fill block lg" style={{ marginTop: 16 }} onClick={() => actions.ackAlert(alert.id)}>✅ {t('iSawIt')}</button>
+      </div>
+    </Modal>
+  );
+}
+
+const STYLES = [
+  { id: 'pictures', icon: '🖼️' },
+  { id: 'video', icon: '🎬' },
+  { id: 'flashcards', icon: '🃏' },
+];
+const INFO_FIELDS = [['birthDate', '🎂', 'date'], ['sensory', '👂'], ['likes', '💛'], ['calmers', '🌿'], ['medical', '⚕️'], ['emergencyContact', '☎️', 'tel']];
+
+/** Parents choose the learning style that suits their child and share key info with the teacher. */
+function ChildProfile({ student }) {
+  const { t, L, lang } = useT();
+  const [style, setStyle] = useState(student.learningStyle || 'pictures');
+  const [info, setInfo] = useState(student.info || {});
+  const [lowStim, setLowStim] = useState(!!student.lowStim);
+  const [ok, setOk] = useState(false);
+  const save = () => {
+    actions.upsertStudent({ id: student.id, learningStyle: style, info, lowStim, learningStyleSetAt: Date.now() });
+    const summary = lang === 'ar'
+      ? `📋 حدّثنا معلومات ${L(student.name)}. نمط التعلم المناسب: ${t('ls_' + style)}.${info.calmers ? ` ما يساعده على الهدوء: ${info.calmers}.` : ''}`
+      : `📋 We updated ${L(student.name)}'s info. Learning style: ${t('ls_' + style)}.${info.calmers ? ` What helps them calm down: ${info.calmers}.` : ''}`;
+    actions.sendMessage(student.id, 'parent', summary);
+    setOk(true);
+  };
+  return (
+    <>
+      <div className="info-box small">💡 {t('childInfoHint')}</div>
+      <div className="section-title">🎯 {t('learningStyle')}</div>
+      <div className="style-grid">
+        {STYLES.map((s) => (
+          <button key={s.id} className={`style-opt ${style === s.id ? 'on' : ''}`} onClick={() => { setStyle(s.id); setOk(false); }}>
+            <span className="e">{s.icon}</span>
+            <b>{t('ls_' + s.id)}</b>
+            <span className="small muted">{t('ls_' + s.id + '_d')}</span>
+          </button>
+        ))}
+      </div>
+      <div className="section-title">🧩 {t('childInfo')}</div>
+      <div className="card">
+        {INFO_FIELDS.map(([k, ic, type]) => (
+          <label key={k} className="field"><span>{ic} {t(k)}</span>
+            {type ? (
+              <input id={`ci-${k}`} className="input" type={type} dir={type === 'tel' ? 'ltr' : undefined} value={info[k] || ''} onChange={(e) => { setInfo({ ...info, [k]: e.target.value }); setOk(false); }} />
+            ) : (
+              <textarea id={`ci-${k}`} className="textarea" style={{ minHeight: 60 }} value={info[k] || ''} maxLength={300} onChange={(e) => { setInfo({ ...info, [k]: e.target.value }); setOk(false); }} />
+            )}
+          </label>
+        ))}
+        <Toggle label={t('lowStim')} on={lowStim} onChange={(v) => { setLowStim(v); setOk(false); }} />
+      </div>
+      <button className="btn primary block lg" onClick={save} disabled={ok}>{ok ? t('sentToTeacherOk') : `📤 ${t('sendToTeacher')}`}</button>
+      <div style={{ height: 16 }} />
+      <SecurityCard />
+    </>
   );
 }
 
@@ -127,6 +211,7 @@ function WeeklyProgram({ studentId }) {
             <input className="input time" style={{ marginTop: 4 }} value={it.time || ''} placeholder="--:--"
               onChange={(e) => save(items.map((x) => (x.uid === it.uid ? { ...x, time: e.target.value } : x)))} />
           </div>
+          <VideoButton label={t('addVideo')} has={!!it.video} onUploaded={(url) => save(items.map((x) => (x.uid === it.uid ? { ...x, video: url } : x)))} />
           <button className="iconbtn sm" onClick={() => save(items.filter((x) => x.uid !== it.uid))}>🗑️</button>
         </div>
       ))}

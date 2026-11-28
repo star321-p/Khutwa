@@ -108,14 +108,14 @@ export const DEMO_STUDENTS = [
 
 // Favorite colors a student can pick; the student screens switch to this theme.
 export const COLORS = [
-  { id: 'teal', hex: '#3f8f86', ar: 'أخضر مزرق', en: 'Teal' },
-  { id: 'blue', hex: '#3d7cc9', ar: 'أزرق', en: 'Blue' },
-  { id: 'purple', hex: '#8063c4', ar: 'بنفسجي', en: 'Purple' },
-  { id: 'pink', hex: '#cf5f97', ar: 'وردي', en: 'Pink' },
-  { id: 'red', hex: '#cc5a4f', ar: 'أحمر', en: 'Red' },
-  { id: 'orange', hex: '#d97f2e', ar: 'برتقالي', en: 'Orange' },
-  { id: 'yellow', hex: '#c9a227', ar: 'أصفر', en: 'Yellow' },
-  { id: 'green', hex: '#4f9a4f', ar: 'أخضر', en: 'Green' },
+  { id: 'teal', hex: '#4f8a83', ar: 'أخضر مزرق', en: 'Teal' },
+  { id: 'blue', hex: '#5a7fa8', ar: 'أزرق', en: 'Blue' },
+  { id: 'purple', hex: '#8371a8', ar: 'بنفسجي', en: 'Purple' },
+  { id: 'pink', hex: '#b47896', ar: 'وردي', en: 'Pink' },
+  { id: 'red', hex: '#b16b62', ar: 'أحمر', en: 'Red' },
+  { id: 'orange', hex: '#bf8650', ar: 'برتقالي', en: 'Orange' },
+  { id: 'yellow', hex: '#a8914a', ar: 'أصفر', en: 'Yellow' },
+  { id: 'green', hex: '#6a9265', ar: 'أخضر', en: 'Green' },
 ];
 export const colorHex = (id) => (COLORS.find((c) => c.id === id) || COLORS[0]).hex;
 

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { useStore, useT, actions, todayStr } from '../../store.js';
+import { useStore, useT, actions, todayStr, getState } from '../../store.js';
 import { CATEGORIES } from '../../data/seed.js';
 import { Sym, Avatar, Modal, cardLabel, useHold, useTheme } from '../../components.jsx';
-import { speak, vibrate } from '../../tts.js';
+import { speak, vibrate, chime } from '../../tts.js';
+import { aiReply } from '../../ai.js';
+import { FlipCard, Player } from './LearnViews.jsx';
 
 export default function StudentApp({ studentId }) {
   const { t, lang } = useT();
   const student = useStore((s) => s.students.find((x) => x.id === studentId));
-  const tts = useStore((s) => s.settings.tts);
+  const settings = useStore((s) => s.meta.settings);
   const pendingChange = useStore((s) => s.changes.find((c) => c.studentId === studentId && !c.seen));
   const pendingReply = useStore((s) => s.requests.find((r) => r.studentId === studentId && r.reply && !r.replySeen));
   const instr = useStore((s) => [...s.instructions].reverse().find((i) => i.studentId === studentId && i.active));
@@ -19,23 +21,23 @@ export default function StudentApp({ studentId }) {
     return acts + steps;
   });
   const [tab, setTab] = useState('talk');
-  const [timerMin, setTimerMin] = useState(null);
+  const [timer, setTimer] = useState(null); // { min, purpose }
+  const [modalOpen, setModalOpen] = useState(false);
   const exit = useHold(() => actions.logout());
-  useTheme(student?.color);
+  useTheme(student?.color, student?.lowStim);
 
-  // Student screens use the student's own language
   useEffect(() => {
     if (student?.lang && student.lang !== lang) actions.setLang(student.lang);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [student?.lang]);
+  }, [student?.lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // When a new instruction arrives, jump to it
+  // A new instruction from the teacher opens "My steps"
   useEffect(() => { if (instr && !instr.steps.every((s) => s.done)) setTab('steps'); }, [instr?.id]);
 
   if (!student) return <div className="empty"><button className="btn" onClick={actions.logout}>{t('logout')}</button></div>;
   const name = cardLabel(student.name, lang);
-  const say = (txt) => tts && speak(txt, lang);
+  const say = (txt) => settings.tts && speak(txt, lang);
   const stepsLeft = instr ? instr.steps.filter((s) => !s.done).length : 0;
+  const style = student.learningStyle || 'pictures';
 
   return (
     <div className="app student">
@@ -51,10 +53,10 @@ export default function StudentApp({ studentId }) {
       </header>
 
       <main className="content" style={{ paddingBottom: 130 }}>
-        {tab === 'talk' && <Talk student={student} say={say} />}
-        {tab === 'day' && <MyDay student={student} say={say} />}
-        {tab === 'steps' && <MySteps student={student} instr={instr} say={say} />}
-        {tab === 'calm' && <Calm say={say} autoMin={timerMin} onAutoUsed={() => setTimerMin(null)} />}
+        {tab === 'talk' && <Talk student={student} say={say} aiOn={settings.aiReplies} onModal={setModalOpen} />}
+        {tab === 'day' && <MyDay student={student} say={say} style={style} />}
+        {tab === 'steps' && <MySteps student={student} instr={instr} say={say} style={style} />}
+        {tab === 'calm' && <Calm student={student} say={say} auto={timer} onAutoUsed={() => setTimer(null)} />}
       </main>
 
       <nav className="s-tabs">
@@ -71,32 +73,40 @@ export default function StudentApp({ studentId }) {
         <CheckIn student={student} say={say} />
       ) : pendingChange ? (
         <ChangeNotice change={pendingChange} student={student} say={say} onOk={() => { actions.ackChange(pendingChange.id); setTab('day'); }} />
-      ) : pendingReply ? (
-        <ReplyNotice req={pendingReply} say={say} onTimer={(m) => { actions.ackReply(pendingReply.id); setTimerMin(m); setTab('calm'); }} />
+      ) : pendingReply && !modalOpen ? (
+        <ReplyNotice req={pendingReply} say={say} onTimer={(m) => { actions.ackReply(pendingReply.id); setTimer({ min: m, purpose: 'break' }); setTab('calm'); }} />
       ) : null}
     </div>
   );
 }
 
-function Talk({ student, say }) {
+function Talk({ student, say, aiOn, onModal }) {
   const { lang } = useT();
   const cards = useStore((s) => s.cards);
-  const [sent, setSent] = useState(null);
+  const [sent, setSent] = useState(null); // { card, reqId }
   const board = student.board.map((id) => cards[id]).filter(Boolean);
   const groups = Object.keys(CATEGORIES).map((k) => ({ k, items: board.filter((c) => c.category === k) })).filter((g) => g.items.length);
 
   const tap = (card) => {
     vibrate(30);
     say(cardLabel(card.label, lang, student));
-    actions.sendRequest(student.id, card);
-    setSent(card);
+    const reqId = actions.sendRequest(student.id, card);
+    setSent({ card, reqId });
+    onModal(true);
+    if (aiOn) {
+      aiReply({ card, student, lang }).then((reply) => {
+        // The teacher may have answered first; never overwrite a human reply.
+        const r = getState().requests.find((x) => x.id === reqId);
+        if (r && !r.reply) actions.replyRequest(reqId, reply);
+      });
+    }
   };
 
   return (
     <>
       {groups.map((g) => (
         <section key={g.k}>
-          <div className="cat-title"><span className="cat-dot" style={{ background: CATEGORIES[g.k].color, outline: '1px solid rgba(0,0,0,.08)' }} />{CATEGORIES[g.k][lang]}</div>
+          <div className="cat-title"><span className="cat-dot" style={{ background: CATEGORIES[g.k].color }} />{CATEGORIES[g.k][lang]}</div>
           <div className="aac-grid">
             {g.items.map((c) => (
               <button key={c.id} className="aac" style={{ background: CATEGORIES[c.category]?.color || 'var(--surface)' }} onClick={() => tap(c)}>
@@ -107,20 +117,36 @@ function Talk({ student, say }) {
           </div>
         </section>
       ))}
-      {sent && <SentConfirm card={sent} student={student} onClose={() => setSent(null)} />}
+      {sent && <SentConfirm sent={sent} student={student} aiOn={aiOn} say={say} onClose={() => { setSent(null); onModal(false); }} />}
     </>
   );
 }
 
-function SentConfirm({ card, student, onClose }) {
-  const { t, lang } = useT();
+function SentConfirm({ sent, student, aiOn, say, onClose }) {
+  const { t, L, lang } = useT();
+  const req = useStore((s) => s.requests.find((r) => r.id === sent.reqId));
+  const reply = req?.reply;
+  const spoken = useRef(false);
+  useEffect(() => {
+    if (reply && !spoken.current) { spoken.current = true; setTimeout(() => say(L(reply.text)), 900); }
+  }, [reply]); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => { if (reply && !reply.timer) actions.ackReply(sent.reqId); onClose(); };
   return (
-    <Modal onClose={onClose}>
+    <Modal onClose={close}>
       <div className="big-confirm">
-        <Sym item={card} />
-        <div className="label">{cardLabel(card.label, lang, student)}</div>
+        <Sym item={sent.card} />
+        <div className="label">{cardLabel(sent.card.label, lang, student)}</div>
         <div className="sent">✅ {t('sentToTeacher')}</div>
-        <button className="btn primary lg block" onClick={onClose}>{t('ok')}</button>
+        {reply ? (
+          <div className="reply-card">
+            <Sym item={{ emoji: reply.emoji }} />
+            <div className="grow" style={{ textAlign: 'start' }}>
+              <div className="small muted" style={{ fontWeight: 800 }}>{reply.by === 'teacher' || !reply.by ? `👩‍🏫 ${t('teacherSays')}` : `🤖 ${t('assistantSays')}`}</div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{L(reply.text)}</div>
+            </div>
+          </div>
+        ) : aiOn ? <div className="muted" style={{ marginBottom: 14 }}>🤖 {t('aiThinking')}</div> : null}
+        <button className="btn primary lg block" onClick={close}>{t('ok')}</button>
       </div>
     </Modal>
   );
@@ -130,10 +156,11 @@ function ReplyNotice({ req, say, onTimer }) {
   const { t, L } = useT();
   const text = L(req.reply.text);
   useEffect(() => { say(text); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byTeacher = req.reply.by === 'teacher' || !req.reply.by;
   return (
     <Modal onClose={() => actions.ackReply(req.id)}>
       <div className="big-confirm">
-        <div className="muted" style={{ fontWeight: 800, fontSize: 20 }}>👩‍🏫 {t('teacherSays')}</div>
+        <div className="muted" style={{ fontWeight: 800, fontSize: 20 }}>{byTeacher ? `👩‍🏫 ${t('teacherSays')}` : `🤖 ${t('assistantSays')}`}</div>
         <Sym item={{ emoji: req.reply.emoji }} />
         <div className="label">{text}</div>
         <div style={{ height: 20 }} />
@@ -167,69 +194,89 @@ function ChangeNotice({ change, student, say, onOk }) {
   );
 }
 
-function MyDay({ student, say }) {
-  const { t, L } = useT();
+function Timeline({ items, curIdx, say }) {
+  const { L } = useT();
+  return (
+    <div className="timeline">
+      {items.map((it, i) => (
+        <div key={it.uid} className={`tl-item ${it.status === 'done' ? 'done' : ''} ${i === curIdx ? 'cur' : ''}`} onClick={() => say(L(it.label))}>
+          <Sym item={it} />
+          <div className="nm">{L(it.label)}</div>
+          {it.changedFrom && <span className="pill warn">🔔</span>}
+          <div className="tl-check">{it.status === 'done' ? '✓' : ''}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MyDay({ student, say, style }) {
+  const { t, L, lang } = useT();
   const items = useStore((s) => s.schedules[student.id]?.items || []);
   const curIdx = items.findIndex((i) => i.status !== 'done');
   const cur = items[curIdx];
   const next = curIdx >= 0 ? items[curIdx + 1] : null;
+  const finish = () => { vibrate(40); actions.completeActivity(student.id, cur.uid); };
+
+  const progress = (
+    <div className="progress" aria-label="progress">
+      {items.map((it, i) => <span key={it.uid} className={it.status === 'done' ? 'done' : i === curIdx ? 'cur' : ''} />)}
+    </div>
+  );
+
+  if (!cur)
+    return (
+      <>
+        {progress}
+        <div className="now-card" style={{ borderColor: 'var(--ok)' }}><div style={{ fontSize: 96 }}>🌟</div><div className="name">{t('allDone')}</div></div>
+        <Timeline items={items} curIdx={curIdx} say={say} />
+      </>
+    );
 
   return (
     <>
-      <div className="progress" aria-label="progress">
-        {items.map((it, i) => <span key={it.uid} className={it.status === 'done' ? 'done' : i === curIdx ? 'cur' : ''} />)}
-      </div>
-
-      {cur ? (
+      {progress}
+      {style === 'flashcards' ? (
         <>
-          <div className="now-card" onClick={() => say(L(cur.label))}>
-            <span className="tag">⭐ {t('now')}</span>
-            <Sym item={cur} />
-            <div className="name">{L(cur.label)}</div>
-            {cur.time && <div className="muted" style={{ fontWeight: 700, direction: 'ltr' }}>{cur.time}</div>}
-            <button className="btn ok lg block" style={{ marginTop: 14 }}
-              onClick={(e) => { e.stopPropagation(); vibrate(40); actions.completeActivity(student.id, cur.uid); }}>
-              {t('iFinished')}
-            </button>
-          </div>
-          {next && (
-            <div className="next-card" onClick={() => say(L(next.label))}>
-              <Sym item={next} />
-              <div className="grow">
-                <div className="muted" style={{ fontWeight: 800 }}>{t('next')} ➜</div>
-                <div style={{ fontSize: 22, fontWeight: 800 }}>{L(next.label)}</div>
-              </div>
-            </div>
-          )}
+          <div className="center"><span className="tag-now">⭐ {t('now')}</span></div>
+          <FlipCard item={cur} text={`${L(cur.label)}${cur.time ? ` — ${cur.time}` : ''}`} say={say} onDone={finish} doneLabel={t('iFinished').replace(' ✓', '')} />
+        </>
+      ) : style === 'video' ? (
+        <>
+          <Player lang={lang} slides={items.slice(curIdx).map((it, k) => ({ ...it, text: `${k === 0 ? t('now') : k === 1 ? t('next') : ''} ${L(it.label)}`.trim() }))} />
+          <button className="btn ok lg block" style={{ marginTop: 14 }} onClick={finish}>✓ {L(cur.label)} — {t('done')}</button>
         </>
       ) : (
-        <div className="now-card" style={{ borderColor: 'var(--ok)' }}>
-          <div style={{ fontSize: 96 }}>🌟</div>
-          <div className="name">{t('allDone')}</div>
+        <div className="now-card" onClick={() => say(L(cur.label))}>
+          <span className="tag">⭐ {t('now')}</span>
+          <Sym item={cur} />
+          <div className="name">{L(cur.label)}</div>
+          {cur.time && <div className="muted" style={{ fontWeight: 700, direction: 'ltr' }}>{cur.time}</div>}
+          <button className="btn ok lg block" style={{ marginTop: 14 }} onClick={(e) => { e.stopPropagation(); finish(); }}>{t('iFinished')}</button>
         </div>
       )}
-
-      <div className="timeline">
-        {items.map((it, i) => (
-          <div key={it.uid} className={`tl-item ${it.status === 'done' ? 'done' : ''} ${i === curIdx ? 'cur' : ''}`} onClick={() => say(L(it.label))}>
-            <Sym item={it} />
-            <div className="nm">{L(it.label)}</div>
-            {it.changedFrom && <span className="pill warn">🔔</span>}
-            <div className="tl-check">{it.status === 'done' ? '✓' : ''}</div>
+      {next && style !== 'video' && (
+        <div className="next-card" onClick={() => say(L(next.label))}>
+          <Sym item={next} />
+          <div className="grow">
+            <div className="muted" style={{ fontWeight: 800 }}>{t('next')} ➜</div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>{L(next.label)}</div>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
+      <Timeline items={items} curIdx={curIdx} say={say} />
     </>
   );
 }
 
-function MySteps({ student, instr, say }) {
+function MySteps({ student, instr, say, style }) {
   const { t, lang } = useT();
   const steps = instr?.steps || [];
   const curIdx = steps.findIndex((s) => !s.done);
   const show = student.showPictures !== false;
+  const stepLang = instr?.lang || lang;
 
-  useEffect(() => { if (curIdx >= 0 && student.style !== 'list') say(steps[curIdx].text); }, [instr?.id, curIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (curIdx >= 0 && style === 'pictures' && student.style !== 'list') say(steps[curIdx].text); }, [instr?.id, curIdx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!instr) return <div className="empty"><div className="ic">😊</div><div style={{ fontSize: 22, fontWeight: 800 }}>{t('noSteps')}</div></div>;
 
@@ -243,30 +290,58 @@ function MySteps({ student, instr, say }) {
       </div>
     );
 
-  if (student.style === 'list')
+  const header = (
+    <>
+      <div className="center step-count">{t('step')} {curIdx + 1} {t('of')} {steps.length}</div>
+      <div className="dots">{steps.map((x, i) => <span key={i} className={x.done ? 'done' : i === curIdx ? 'cur' : ''} />)}</div>
+    </>
+  );
+  const s = steps[curIdx];
+
+  if (style === 'flashcards')
     return (
       <>
-        {steps.map((s, i) => (
-          <div key={i} className={`step-row ${s.done ? 'done' : ''}`} onClick={() => say(s.text)}>
-            {show && <Sym item={s} />}
-            <div className="txt">{i + 1}. {s.text}</div>
-            <button className="tl-check" style={s.done ? { background: 'var(--ok)', borderColor: 'var(--ok)', color: '#fff' } : {}}
-              onClick={(e) => { e.stopPropagation(); vibrate(30); actions.completeStep(instr.id, i); }}>
-              {s.done ? '✓' : ''}
-            </button>
+        {header}
+        <FlipCard item={s} text={s.text} say={say} onDone={() => actions.completeStep(instr.id, curIdx)} doneLabel={t('done')} />
+      </>
+    );
+
+  if (style === 'video')
+    return (
+      <>
+        <Player lang={stepLang} slides={steps.map((x) => ({ ...x }))} startAt={curIdx} />
+        <div style={{ height: 14 }} />
+        {steps.map((x, i) => (
+          <div key={i} className={`step-row ${x.done ? 'done' : ''}`}>
+            <Sym item={x} />
+            <div className="txt">{i + 1}. {x.text}</div>
+            <button className="tl-check" style={x.done ? { background: 'var(--ok)', borderColor: 'var(--ok)', color: '#fff' } : {}}
+              onClick={() => { vibrate(30); actions.completeStep(instr.id, i); }}>{x.done ? '✓' : ''}</button>
           </div>
         ))}
       </>
     );
 
-  const s = steps[curIdx];
+  if (student.style === 'list')
+    return (
+      <>
+        {steps.map((x, i) => (
+          <div key={i} className={`step-row ${x.done ? 'done' : ''}`} onClick={() => say(x.text)}>
+            {show && <Sym item={x} />}
+            <div className="txt">{i + 1}. {x.text}</div>
+            <button className="tl-check" style={x.done ? { background: 'var(--ok)', borderColor: 'var(--ok)', color: '#fff' } : {}}
+              onClick={(e) => { e.stopPropagation(); vibrate(30); actions.completeStep(instr.id, i); }}>{x.done ? '✓' : ''}</button>
+          </div>
+        ))}
+      </>
+    );
+
   return (
     <>
-      <div className="center step-count">{t('step')} {curIdx + 1} {t('of')} {steps.length}</div>
-      <div className="dots">{steps.map((x, i) => <span key={i} className={x.done ? 'done' : i === curIdx ? 'cur' : ''} />)}</div>
+      {header}
       <div className="step-big" onClick={() => say(s.text)}>
         {show && <Sym item={s} />}
-        <div className="txt" dir={lang === 'ar' ? 'rtl' : 'ltr'}>{s.text}</div>
+        <div className="txt" dir={stepLang === 'ar' ? 'rtl' : 'ltr'}>{s.text}</div>
       </div>
       <div style={{ height: 16 }} />
       <button className="btn ok lg block" style={{ minHeight: 76, fontSize: 26 }} onClick={() => { vibrate(40); actions.completeStep(instr.id, curIdx); }}>
@@ -300,14 +375,25 @@ function CheckIn({ student, say }) {
   );
 }
 
-/* Calm corner: guided breathing (4s in, 4s hold, 4s out) + visual countdown timer. */
-function Calm({ say, autoMin, onAutoUsed }) {
-  const { t } = useT();
-  const [phase, setPhase] = useState(null); // in | hold | out
+const PURPOSES = [
+  { id: 'break', emoji: '⏸️' },
+  { id: 'wait', emoji: '⏳' },
+  { id: 'work', emoji: '✏️' },
+  { id: 'calm', emoji: '🌿' },
+];
+
+/* Calm corner: guided breathing + a visual timer that always says what it is for and what comes next. */
+function Calm({ student, say, auto, onAutoUsed }) {
+  const { t, L } = useT();
+  const items = useStore((s) => s.schedules[student.id]?.items || []);
+  const nextAct = items.find((i) => i.status !== 'done');
+  const [phase, setPhase] = useState(null);
   const [mins, setMins] = useState(3);
+  const [purpose, setPurpose] = useState('break');
   const [endAt, setEndAt] = useState(null);
   const [now, setNow] = useState(Date.now());
   const totalRef = useRef(0);
+  const warned = useRef(false);
 
   useEffect(() => {
     if (!phase) return;
@@ -317,8 +403,16 @@ function Calm({ say, autoMin, onAutoUsed }) {
     return () => clearTimeout(id);
   }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const startTimer = (m) => { totalRef.current = m * 60000; setEndAt(Date.now() + m * 60000); setNow(Date.now()); };
-  useEffect(() => { if (autoMin) { setMins(autoMin); startTimer(autoMin); onAutoUsed(); } }, [autoMin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startTimer = (m, p = purpose) => {
+    totalRef.current = m * 60000;
+    warned.current = m <= 1;
+    setEndAt(Date.now() + m * 60000);
+    setNow(Date.now());
+    const P = PURPOSES.find((x) => x.id === p);
+    say(`${t('timerFor')} ${t('tp_' + p)}. ${m} ${t('minutes')}`);
+    return P;
+  };
+  useEffect(() => { if (auto) { setMins(auto.min); setPurpose(auto.purpose); startTimer(auto.min, auto.purpose); onAutoUsed(); } }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!endAt) return;
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -326,18 +420,75 @@ function Calm({ say, autoMin, onAutoUsed }) {
   }, [endAt]);
   const left = endAt ? Math.max(0, endAt - now) : 0;
   const done = endAt && left === 0;
-  useEffect(() => { if (done) { say(t('timeIsUp')); vibrate(300); } }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (endAt && !done && left <= 60000 && !warned.current) { warned.current = true; say(t('oneMinuteLeft')); }
+  }, [left]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (done) { chime(); vibrate(300); say(`${t('nowTimeFor')} ${nextAct ? L(nextAct.label) : ''}`); }
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // pie that shrinks as time passes
   const frac = endAt ? left / totalRef.current : 1;
   const a = frac * 2 * Math.PI;
   const r = 100, cx = 110, cy = 110;
   const x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
   const pie = frac >= 0.9999 ? null : `M${cx},${cy} L${cx},${cy - r} A${r},${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x},${y} Z`;
   const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
+  const P = PURPOSES.find((p) => p.id === purpose);
+  const running = endAt && !done;
 
   return (
     <>
+      <div className="card">
+        <div className="cat-title">⏳ {t('visualTimer')}</div>
+        <div className="small muted" style={{ marginBottom: 10 }}>{t('timerExplain')}</div>
+
+        {!running && !done && (
+          <>
+            <div className="small" style={{ fontWeight: 800, marginBottom: 6 }}>{t('timerFor')}:</div>
+            <div className="purpose-grid">
+              {PURPOSES.map((p) => (
+                <button key={p.id} className={purpose === p.id ? 'on' : ''} onClick={() => setPurpose(p.id)}>
+                  <span className="e">{p.emoji}</span>{t('tp_' + p.id)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {(running || done) && (
+          <div className="timer-purpose"><span>{P.emoji}</span> {t('timerFor')}: <b>{t('tp_' + purpose)}</b></div>
+        )}
+
+        <svg className="timer-face" viewBox="0 0 220 220" role="img" aria-label={`${mm}:${String(ss).padStart(2, '0')}`}>
+          <circle cx={cx} cy={cy} r={r} fill="var(--surface-2)" />
+          {pie ? <path d={pie} fill={left <= 60000 && running ? 'var(--accent)' : 'var(--primary)'} /> : <circle cx={cx} cy={cy} r={r} fill={done ? 'var(--ok)' : 'var(--primary)'} />}
+          <circle cx={cx} cy={cy} r={46} fill="var(--surface)" />
+          <text x={cx} y={cy + 9} textAnchor="middle" fontSize="26" fill="var(--ink)">{done ? '✓' : endAt ? `${mm}:${String(ss).padStart(2, '0')}` : `${mins}:00`}</text>
+        </svg>
+        {running && <div className="center" style={{ fontWeight: 800, fontSize: 18 }}>{t('timeLeft')} {mm > 0 ? `${mm} ${t('minutes')}` : `${ss}s`}{left <= 60000 ? ` — ${t('oneMinuteLeft')}` : ''}</div>}
+
+        {nextAct && (
+          <div className={`next-card ${done ? 'now-next' : ''}`} style={{ marginTop: 12 }}>
+            <Sym item={nextAct} />
+            <div className="grow">
+              <div className="muted" style={{ fontWeight: 800 }}>{done ? t('nowTimeFor') : t('afterThis')}</div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{L(nextAct.label)}</div>
+            </div>
+          </div>
+        )}
+
+        {!running && (
+          <div className="seg seg-big" style={{ margin: '14px 0' }}>
+            {[1, 3, 5, 10].map((m) => (
+              <button key={m} className={mins === m ? 'on' : ''} onClick={() => { setMins(m); setEndAt(null); }}>{m} {t('minutes')}</button>
+            ))}
+          </div>
+        )}
+        <button className={`btn lg block ${running ? '' : 'primary'}`} style={{ marginTop: running ? 14 : 0 }} onClick={() => (running ? setEndAt(null) : startTimer(mins))}>
+          {running ? `⏹ ${t('stop')}` : `▶ ${t('start')}`}
+        </button>
+      </div>
+
       <div className="card">
         <div className="cat-title">🌬️ {t('breathe')}</div>
         <div className="breath-wrap">
@@ -349,24 +500,6 @@ function Calm({ say, autoMin, onAutoUsed }) {
             {phase ? `⏹ ${t('stop')}` : `▶ ${t('start')}`}
           </button>
         </div>
-      </div>
-      <div className="card">
-        <div className="cat-title">⏳ {t('visualTimer')}</div>
-        <svg className="timer-face" viewBox="0 0 220 220" role="img" aria-label={`${mm}:${String(ss).padStart(2, '0')}`}>
-          <circle cx={cx} cy={cy} r={r} fill="var(--surface-2)" />
-          {pie ? <path d={pie} fill="var(--primary)" /> : <circle cx={cx} cy={cy} r={r} fill={done ? 'var(--ok)' : 'var(--primary)'} />}
-          <circle cx={cx} cy={cy} r={44} fill="var(--surface)" />
-          <text x={cx} y={cy + 9} textAnchor="middle" fontSize="26" fill="var(--ink)">{done ? '🌟' : endAt ? `${mm}:${String(ss).padStart(2, '0')}` : `${mins}:00`}</text>
-        </svg>
-        {done && <div className="center" style={{ fontSize: 24, fontWeight: 800, margin: '8px 0' }}>{t('timeIsUp')}</div>}
-        <div className="seg seg-big" style={{ margin: '14px 0' }}>
-          {[1, 3, 5, 10].map((m) => (
-            <button key={m} className={mins === m ? 'on' : ''} onClick={() => { setMins(m); setEndAt(null); }}>{m} {t('minutes')}</button>
-          ))}
-        </div>
-        <button className={`btn lg block ${endAt && !done ? '' : 'primary'}`} onClick={() => (endAt && !done ? setEndAt(null) : startTimer(mins))}>
-          {endAt && !done ? `⏹ ${t('stop')}` : `▶ ${t('start')}`}
-        </button>
       </div>
     </>
   );

@@ -12,6 +12,9 @@ import Notes from './Notes.jsx';
 import Chat from '../Chat.jsx';
 import Settings from './Settings.jsx';
 import Insights from './Insights.jsx';
+import Emergency from './Emergency.jsx';
+
+const NEEDS_STUDENT = ['inbox', 'schedule', 'simplifier', 'reports', 'board', 'notes', 'chat', 'insights'];
 
 export default function TeacherApp() {
   const { t, L } = useT();
@@ -23,6 +26,8 @@ export default function TeacherApp() {
   const unreadMsgs = useStore((s) => s.messages.filter((m) => m.from === 'parent' && !m.read).length);
   const newCount = requests.filter((r) => r.status === 'new').length;
   const [toast, setToast] = useState(null);
+  const [sos, setSos] = useState(false);
+  const me = useStore((s) => s.accounts[s.session.accountId]);
   const seen = useRef(new Set(requests.map((r) => r.id)));
 
   const sid = studentId && students.some((s) => s.id === studentId) ? studentId : students[0]?.id;
@@ -51,9 +56,18 @@ export default function TeacherApp() {
       <TopBar
         title={`${sub ? '' : '👩‍🏫 '}${titles[view]}`}
         left={sub ? <button className="iconbtn" onClick={() => setSub(null)}>{document.dir === 'rtl' ? '→' : '←'}</button> : null}
-        right={<><LangToggle /><button className="btn" style={{ minHeight: 44, padding: '6px 12px' }} onClick={actions.logout}>🚪 {t('logout')}</button></>}
+        right={<>
+          <button className="btn sos" onClick={() => setSos(true)} aria-label={t('emergency')}>🆘 <span className="hide-sm">{t('emergency')}</span></button>
+          <LangToggle />
+          <button className="btn" style={{ minHeight: 44, padding: '6px 12px' }} onClick={actions.logout} title={`${t('loggedInAs')} ${me?.name || ''}`}>🚪 <span className="hide-sm">{t('logout')}</span></button>
+        </>}
       />
       <main className="content">
+        {!sub && tab === 'inbox' && <div className="small muted" style={{ marginBottom: 8 }}>{t('loggedInAs')} <b>{me?.name}</b> (@{me?.id})</div>}
+        {students.length === 0 && NEEDS_STUDENT.includes(view) ? (
+          <div className="empty"><div className="ic">🧒</div><p>{t('noStudentsYet')}</p>
+            <button className="btn primary" onClick={() => { setTab('more'); setSub('students'); }}>＋ {t('addStudent')}</button></div>
+        ) : <>
         {view === 'inbox' && <Inbox />}
         {view === 'schedule' && <Schedule {...common} />}
         {view === 'simplifier' && <Simplifier {...common} />}
@@ -64,6 +78,7 @@ export default function TeacherApp() {
         {view === 'chat' && <Chat {...common} me="teacher" />}
         {view === 'settings' && <Settings />}
         {view === 'insights' && <Insights {...common} />}
+        </>}
         {view === 'more' && (
           <div className="more-grid">
             <button onClick={() => setSub('insights')}><span className="ic">📊</span>{t('insights')}</button>
@@ -93,6 +108,7 @@ export default function TeacherApp() {
         </div>
       </nav>
 
+      {sos && <Emergency onClose={() => setSos(false)} defaultStudent={sid} />}
       {toast && (
         <Toast onDone={() => setToast(null)}>
           <Sym item={toast.card} />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore, useT, actions, uid } from '../../store.js';
 import { ACTIVITY_LIBRARY } from '../../data/seed.js';
-import { Sym, Modal, StudentChips, SymbolEditor } from '../../components.jsx';
+import { Sym, Modal, StudentChips, SymbolEditor, VideoButton } from '../../components.jsx';
 
 export default function Schedule({ studentId, setStudentId }) {
   const { t, L, lang } = useT();
@@ -47,13 +47,14 @@ export default function Schedule({ studentId, setStudentId }) {
               {it.changedFrom && <span className="pill warn">🔔 {L(it.changedFrom.label)}</span>}
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 36px)', gap: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 36px)', alignContent: 'start', gap: 4 }}>
             <button className="iconbtn sm" title={t('done')} style={it.status === 'done' ? { background: 'var(--ok)', color: '#fff' } : {}}
               onClick={() => actions.toggleActivityField(studentId, it.uid, 'status')}>✓</button>
             <button className="iconbtn sm" title={t('needHelp')} style={it.needHelp ? { background: 'var(--accent)' } : {}}
               onClick={() => actions.toggleActivityField(studentId, it.uid, 'needHelp')}>🤝</button>
             <button className="iconbtn sm" title={t('changeActivity')} onClick={() => setChanging(it)}>🔁</button>
             <button className="iconbtn sm" title={t('delete')} onClick={() => save(items.filter((x) => x.uid !== it.uid))}>🗑️</button>
+            <VideoButton label={t('addVideo')} has={!!it.video} onUploaded={(url) => save(items.map((x) => (x.uid === it.uid ? { ...x, video: url } : x)))} />
           </div>
         </div>
       ))}

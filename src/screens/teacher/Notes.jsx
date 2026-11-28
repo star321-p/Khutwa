@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useStore, useT, actions, todayStr } from '../../store.js';
+import { useStore, useT, actions, todayStr, stratKey } from '../../store.js';
 import { CALM_STRATEGIES } from '../../data/seed.js';
 import { StudentChips, Seg, PhotoButton, fmtTime } from '../../components.jsx';
 import { findNegative } from '../../report.js';
@@ -11,9 +11,9 @@ export default function Notes({ studentId, setStudentId }) {
   const students = useStore((s) => s.students);
   const today = todayStr();
   const obs = useStore((s) => s.observations.filter((o) => o.studentId === studentId && todayStr(new Date(o.ts)) === today));
-  const strategies = useStore((s) => s.strategies[`${studentId}|${today}`] || []);
+  const strategies = useStore((s) => s.strategies[stratKey(studentId, today)] || []);
   const photos = useStore((s) => s.photos.filter((p) => p.studentId === studentId && p.date === today));
-  const photosAllowed = useStore((s) => s.settings.photosAllowed);
+  const photosAllowed = useStore((s) => s.meta.settings.photosAllowed);
   const [type, setType] = useState('note');
   const [text, setText] = useState('');
   const [caption, setCaption] = useState('');
