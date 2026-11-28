@@ -101,7 +101,7 @@ function Talk({ student, say, aiOn, onModal, onAction }) {
 
   const tap = (card) => {
     vibrate(30);
-    say(cardLabel(card.label, lang, student));
+    // no sound when the student taps a card: the reply is shown silently
     const reqId = actions.sendRequest(student.id, card);
     setSent({ card, reqId });
     onModal(true);
@@ -449,7 +449,7 @@ function CheckIn({ student, say }) {
         <div style={{ fontSize: 22, fontWeight: 700 }}>{t('howDoYouFeel')}</div>
         <div className="checkin-grid">
           {CHECKIN_IDS.map((id) => cards[id]).filter(Boolean).map((c) => (
-            <button key={c.id} onClick={() => { vibrate(30); say(cardLabel(c.label, lang, student)); actions.checkin(student.id, c); }}>
+            <button key={c.id} onClick={() => { vibrate(30); actions.checkin(student.id, c); }}>
               <Sym item={c} />{cardLabel(c.label, lang, student)}
             </button>
           ))}
