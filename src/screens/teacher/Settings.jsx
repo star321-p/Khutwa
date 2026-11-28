@@ -1,5 +1,5 @@
 import { useStore, useT, actions, resetDemo } from '../../store.js';
-import { Toggle } from '../../components.jsx';
+import { Toggle, ConfirmButton } from '../../components.jsx';
 
 export default function Settings() {
   const { t } = useT();
@@ -18,7 +18,8 @@ export default function Settings() {
           <input className="input" inputMode="numeric" maxLength={4} value={s.parentPin} onChange={(e) => /^\d{0,4}$/.test(e.target.value) && actions.updateSettings({ parentPin: e.target.value })} /></label>
       </div>
       <div className="card">
-        <button className="btn danger block" onClick={() => confirm(t('confirmReset')) && resetDemo()}>🔄 {t('resetDemo')}</button>
+        <ConfirmButton className="btn danger block" onConfirm={resetDemo} confirmText={`⚠️ ${t('tapAgain')}`}>🔄 {t('resetDemo')}</ConfirmButton>
+        <p className="small muted">{t('confirmReset')}</p>
       </div>
       <p className="small muted center">{t('appName')} • v1.0</p>
     </>

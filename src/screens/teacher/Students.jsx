@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore, useT, actions } from '../../store.js';
 import { AVATARS } from '../../data/seed.js';
-import { Avatar, Modal, Seg, Toggle, IconPicker, PhotoButton } from '../../components.jsx';
+import { Avatar, Modal, Seg, Toggle, IconPicker, PhotoButton, ConfirmButton } from '../../components.jsx';
 
 export default function Students() {
   const { t, L } = useT();
@@ -58,7 +58,7 @@ function StudentForm({ initial, onClose }) {
       </div>
       <Toggle label={t('showPictures')} on={s.showPictures !== false} onChange={(v) => set({ showPictures: v })} />
       <div className="row" style={{ marginTop: 16 }}>
-        {initial.id && <button className="btn danger" onClick={() => { if (confirm('?')) { actions.deleteStudent(initial.id); onClose(); } }}>🗑️</button>}
+        {initial.id && <ConfirmButton onConfirm={() => { actions.deleteStudent(initial.id); onClose(); }} confirmText={t('tapAgain')}>🗑️</ConfirmButton>}
         <button className="btn grow" onClick={onClose}>{t('cancel')}</button>
         <button className="btn primary grow" disabled={!s.name.ar && !s.name.en}
           onClick={() => { actions.upsertStudent({ ...s, name: { ar: s.name.ar || s.name.en, en: s.name.en || s.name.ar } }); onClose(); }}>{t('save')}</button>

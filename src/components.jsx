@@ -177,6 +177,22 @@ export function fmtDate(dateStr, lang) {
   return new Date(y, m - 1, d).toLocaleDateString(lang === 'ar' ? 'ar' : 'en', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
+/** Two-tap confirm (browser confirm() dialogs are not available everywhere). */
+export function ConfirmButton({ onConfirm, children, confirmText, className = 'btn danger' }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const id = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(id);
+  }, [armed]);
+  return (
+    <button type="button" className={className} style={armed ? { background: 'var(--danger)', color: '#fff' } : undefined}
+      onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}>
+      {armed ? confirmText : children}
+    </button>
+  );
+}
+
 export function useHold(onDone, ms = 1500) {
   const timer = useRef();
   const [holding, setHolding] = useState(false);

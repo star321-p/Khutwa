@@ -131,8 +131,9 @@ export const STRINGS = {
   parentSeesSchedule: { ar: 'السماح لولي الأمر برؤية الجدول', en: 'Let parents see the schedule' },
   photosAllowed: { ar: 'السماح بمشاركة صور الأنشطة', en: 'Allow sharing activity photos' },
   speakAloud: { ar: 'نطق البطاقات بصوت عالٍ', en: 'Speak cards aloud' },
+  tapAgain: { ar: 'اضغط مرة أخرى للتأكيد', en: 'Tap again to confirm' },
   resetDemo: { ar: 'إعادة بيانات العرض', en: 'Reset demo data' },
-  confirmReset: { ar: 'سيتم حذف كل البيانات وإعادة بيانات العرض. متابعة؟', en: 'All data will be replaced with demo data. Continue?' },
+  confirmReset: { ar: 'سيتم حذف كل البيانات على هذا الجهاز وإعادة بيانات العرض.', en: 'All data on this device will be replaced with the demo data.' },
   // parent
   myChild: { ar: 'طفلي', en: 'My child' },
   dailyReports: { ar: 'التقارير اليومية', en: 'Daily reports' },

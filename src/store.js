@@ -92,7 +92,8 @@ function persist() {
     lastError = null;
   } catch (e) {
     lastError = 'storage';
-    alert(STRINGS.storageFull[state.lang]);
+    try { window.dispatchEvent(new CustomEvent('mysteps-storage-full')); } catch (_) { /* ignore */ }
+    console.warn(STRINGS.storageFull[state.lang]);
   }
 }
 
