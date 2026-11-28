@@ -14,7 +14,6 @@ import Settings from './Settings.jsx';
 import Insights from './Insights.jsx';
 import Emergency from './Emergency.jsx';
 import { MorningBriefing } from '../LearnCards.jsx';
-import CameraTest from './CameraTest.jsx';
 
 const NEEDS_STUDENT = ['inbox', 'schedule', 'simplifier', 'reports', 'board', 'notes', 'chat', 'insights'];
 
@@ -29,6 +28,8 @@ export default function TeacherApp() {
   const newCount = requests.filter((r) => r.status === 'new').length;
   const [toast, setToast] = useState(null);
   const [sos, setSos] = useState(false);
+  const hasCameraData = useStore((s) => s.requests.some((r) => r.sensor) || s.students.some((st) => st.movementConsent) || !!s.meta.settings.movementCheck);
+  useEffect(() => { if (hasCameraData) actions.removeCameraData(); }, [hasCameraData]);
   const me = useStore((s) => s.accounts[s.session.accountId]);
   const seen = useRef(new Set(requests.map((r) => r.id)));
 
@@ -70,7 +71,6 @@ export default function TeacherApp() {
           <div className="empty"><div className="ic">🧒</div><p>{t('noStudentsYet')}</p>
             <button className="btn primary" onClick={() => { setTab('more'); setSub('students'); }}>＋ {t('addStudent')}</button></div>
         ) : <>
-        {view === 'inbox' && <CameraStatus onSettings={() => { setTab('more'); setSub('settings'); }} />}
         {view === 'inbox' && <MorningBriefing onOpen={() => { setTab('more'); setSub('insights'); }} />}
         {view === 'inbox' && <Inbox />}
         {view === 'schedule' && <Schedule {...common} />}
@@ -85,7 +85,6 @@ export default function TeacherApp() {
         </>}
         {view === 'more' && (
           <div className="more-grid">
-            <button onClick={() => setSub('settings')}><span className="ic">📷</span>{t('movementCheck')}</button>
             <button onClick={() => setSub('insights')}><span className="ic">📊</span>{t('insights')}</button>
             <button onClick={() => setSub('students')}><span className="ic">🧒</span>{t('students')}</button>
             <button onClick={() => setSub('board')}><span className="ic">🧩</span>{t('board')}</button>
@@ -123,39 +122,6 @@ export default function TeacherApp() {
           </div>
         </Toast>
       )}
-    </div>
-  );
-}
-
-/** Teacher home: movement check-in status, with on/off and a live test, always visible. */
-function CameraStatus({ onSettings }) {
-  const { t, lang } = useT();
-  const ar = lang === 'ar';
-  const on = useStore((s) => !!s.meta.settings.movementCheck);
-  const students = useStore((s) => s.students);
-  const consented = students.filter((st) => st.movementConsent);
-  const [test, setTest] = useState(false);
-  return (
-    <div className={`card cam-status ${on ? 'on' : ''}`} style={{ marginBottom: 14 }}>
-      <div className="row">
-        <span className="cam-ic">📷</span>
-        <div className="grow">
-          <b>{t('movementCheck')}: {on ? (ar ? 'يعمل' : 'On') : (ar ? 'متوقف' : 'Off')}</b>
-          <div className="small muted">
-            {on
-              ? (consented.length
-                ? (ar ? `يعمل عند دخول: ${consented.map((st) => st.name?.ar).join('، ')}` : `Runs when they log in: ${consented.map((st) => st.name?.en || st.name?.ar).join(', ')}`)
-                : (ar ? 'لم يوافق أي ولي أمر بعد — يوافق الأهل من «معلومات الطفل».' : 'No parent has agreed yet — parents agree in “Child information”.'))
-              : (ar ? 'شغّليه ليعمل للطلاب الذين وافق أهلهم (في تطبيق الأندرويد).' : 'Turn it on to run for students whose parents agreed (in the Android app).')}
-          </div>
-        </div>
-      </div>
-      <div className="row" style={{ marginTop: 10 }}>
-        <button className={`btn grow ${on ? '' : 'primary'}`} onClick={() => actions.updateSettings({ movementCheck: !on })}>{on ? (ar ? '⏸ إيقاف' : '⏸ Turn off') : (ar ? '▶ تشغيل' : '▶ Turn on')}</button>
-        <button className="btn grow" onClick={() => setTest(true)}>🧪 {ar ? 'اختبار' : 'Test'}</button>
-        <button className="iconbtn" onClick={onSettings} aria-label={t('settings')}>⚙️</button>
-      </div>
-      {test && <CameraTest onClose={() => setTest(false)} />}
     </div>
   );
 }

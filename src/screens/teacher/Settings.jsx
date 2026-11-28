@@ -4,7 +4,6 @@ import { Toggle } from '../../components.jsx';
 import { requestPermissions } from '../../cap.js';
 import SecurityCard from '../SecurityCard.jsx';
 import { loadSample, removeSample } from '../../sample.js';
-import CameraTest from './CameraTest.jsx';
 
 export default function Settings() {
   const { t, lang } = useT();
@@ -13,27 +12,10 @@ export default function Settings() {
   const me = useStore((x) => x.accounts[x.session.accountId]);
   const hasSample = useStore((x) => x.students.some((st) => st.sample));
   const [perm, setPerm] = useState(null);
-  const [camTest, setCamTest] = useState(false);
-  const students = useStore((x) => x.students);
   const setKw = (k, v) => actions.updateSettings({ [k]: { ...s[k], [lang]: v } });
 
   return (
     <>
-      <div className="card cam-card">
-        <div className="section-title" style={{ marginTop: 0 }}>📷 {t('movementCheck')}</div>
-        <Toggle label={lang === 'ar' ? 'تشغيل فحص الحركة في الصف' : 'Turn on movement check-in for the class'} hint={t('movementCheckHint')} on={!!s.movementCheck} onChange={(v) => actions.updateSettings({ movementCheck: v })} />
-        <div className="small" style={{ fontWeight: 800, margin: '10px 0 6px' }}>{lang === 'ar' ? 'موافقة الأهل لكل طالب' : 'Parent consent per student'}</div>
-        {students.length === 0 && <div className="small muted">{t('noStudentsYet')}</div>}
-        {students.map((st) => (
-          <div key={st.id} className="row small" style={{ padding: '4px 0' }}>
-            <span className="grow">{st.avatar} {st.name?.[lang] || st.name?.ar}</span>
-            <span className={`pill ${st.movementConsent ? 'ok' : ''}`}>{st.movementConsent ? `✓ ${lang === 'ar' ? 'وافق الأهل' : 'consent'}` : (lang === 'ar' ? 'لم يوافق الأهل' : 'no consent')}</span>
-            {s.movementCheck && st.movementConsent && <span className="pill primary">📷 {lang === 'ar' ? 'يعمل عند دخول الطالب' : 'runs when student logs in'}</span>}
-          </div>
-        ))}
-        <button className="btn block" style={{ marginTop: 10 }} onClick={() => setCamTest(true)}>🧪 {lang === 'ar' ? 'اختبار الكاميرا على هذا الجهاز' : 'Test the camera on this device'}</button>
-      </div>
-      {camTest && <CameraTest onClose={() => setCamTest(false)} />}
 
       <div className="card">
         <div className="section-title" style={{ marginTop: 0 }}>🤖 {t('aiAssistant')}</div>

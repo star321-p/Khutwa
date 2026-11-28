@@ -41,17 +41,9 @@ export default function Inbox() {
                 <Avatar student={s} /> {L(s?.name)}
                 <span className="muted small" style={{ fontWeight: 500 }}>• {fmtTime(r.ts, lang)}</span>
                 {r.checkin && <span className="pill primary">☀️ {t('checkin')}</span>}
-                {r.sensor && <span className="pill">📷 {t('movementCheck')}</span>}
                 {r.status === 'new' && <span className="pill warn">{t('new')}</span>}
               </div>
               <div className="msg">{cardLabel(r.card.label, lang, s)}</div>
-              {r.sensor && (
-                <div className="small" style={{ marginBottom: 6 }}>
-                  {r.choice
-                    ? <>{t('studentChose')}: <b>{{ break: `⏸️ ${t('actBreak')}`, quiet: `🛋️ ${t('actQuiet')}`, breathe: `🌬️ ${t('actBreathe')}`, fine: `👍 ${t('imFine')}` }[r.choice]}</b></>
-                    : <span className="muted">⏳ {t('noChoiceYet')}</span>}
-                </div>
-              )}
               {r.reply && (
                 <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
                   <div className={`pill ${r.reply.by === 'teacher' || !r.reply.by ? 'ok' : 'primary'}`} style={{ whiteSpace: 'normal' }}>
