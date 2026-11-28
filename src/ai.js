@@ -1,5 +1,5 @@
 // AI helpers (Claude via the page's `sample` capability) with offline fallbacks.
-import { cap } from './cap.js';
+import { sampler } from './cap.js';
 import { simplify, iconFor } from './simplifier.js';
 import { getState } from './store.js';
 import { strategyStats, pickStrategy, DISTRESS, STRATEGIES, STRATEGY_META, stuckSteps, teacherExamples } from './learn.js';
@@ -61,7 +61,7 @@ function learnedChoice(card, student, defaultAction) {
 
 /** Answers instead of the teacher: what to do now, in tiny steps. Always resolves (AI or fallback). */
 export async function aiReply({ card, student, lang }) {
-  const sample = await cap('sample');
+  const sample = await sampler();
   const base = fallbackReply(card);
   const learned = learnedChoice(card, student, base.action);
   if (!sample?.json) {
@@ -120,7 +120,7 @@ Return only JSON: {"emoji":"…","text":"…","steps":[{"emoji":"…","text":"�
  * @returns {Promise<{steps:{text:string,emoji:string}[], by:'ai'|'rules'}>}
  */
 export async function aiSimplify({ text, level = 2, lang = 'ar', style = 'pictures', names = [], useAi = true, studentIds = [] }) {
-  const sample = useAi ? await cap('sample') : null;
+  const sample = useAi ? await sampler() : null;
   const state = getState();
   const examples = teacherExamples(state, { lang, level });
   const stuck = [...new Set(studentIds.flatMap((id) => stuckSteps(state, id)))].slice(0, 5);
@@ -162,7 +162,7 @@ Return only JSON: {"steps":[{"text":"...","emoji":"..."}]}`;
  * @returns {Promise<{items:{name:string,text:string}[], suggestion:string}|null>}
  */
 export async function aiBriefing({ facts, lang }) {
-  const sample = await cap('sample');
+  const sample = await sampler();
   if (!sample?.json || !facts.length) return null;
   const prompt = `You help a special-education teacher start her day. Below are observed patterns from the last 7 days (counts from a communication app; not diagnoses).
 ${facts.map((f) => `Student ${f.name}: ${f.items.map((i) => `${i.text} (${i.evidence})`).join('; ')}${f.suggestion ? ` | rule suggestion: ${f.suggestion}` : ''}`).join('\n')}
@@ -205,7 +205,7 @@ function fallbackEncourage(event, lang, f) {
 /** @returns {Promise<{emoji:string, text:string, by:'ai'|'auto'}>} */
 export async function aiEncourage({ student, lang, event }) {
   const f = student?.gender === 'f' && lang === 'ar';
-  const sample = await cap('sample');
+  const sample = await sampler();
   if (!sample?.json) return { ...fallbackEncourage(event, lang, f), by: 'auto' };
   const level = student?.level || 2;
   const name = student?.name?.[lang] || student?.name?.ar || '';

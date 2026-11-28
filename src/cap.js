@@ -24,3 +24,15 @@ export async function requestPermissions(names) {
   } catch (e) { /* ignore */ }
   return null;
 }
+
+/**
+ * The AI to use: claude.ai's own (on the published claude.ai page), otherwise the Claude API with the
+ * teacher's key saved on this device (GitHub Pages / Android), otherwise none (built-in rules).
+ */
+export async function sampler() {
+  const s = await cap('sample');
+  if (s?.json) return s;
+  const { getApiKey, apiSampler } = await import('./apiSampler.js');
+  const key = getApiKey();
+  return key ? apiSampler(key) : null;
+}
