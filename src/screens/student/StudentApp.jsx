@@ -3,7 +3,7 @@ import { useStore, useT, actions, todayStr, getState } from '../../store.js';
 import { CATEGORIES } from '../../data/seed.js';
 import { Sym, Avatar, Modal, cardLabel, useHold, useTheme } from '../../components.jsx';
 import { speak, vibrate, chime } from '../../tts.js';
-import { aiReply, aiEncourage } from '../../ai.js';
+import { aiReply } from '../../ai.js';
 import { FlipCard, Player } from './LearnViews.jsx';
 import { pendingFeedback, STRATEGY_META } from '../../learn.js';
 
@@ -33,23 +33,7 @@ export default function StudentApp({ studentId }) {
   const celebrate = (activity, items) => {
     const done = items.filter((i) => i.status === 'done').length + 1;
     const next = items.find((i) => i.status !== 'done' && i.uid !== activity.uid);
-    const id = Date.now();
-    setCheer({ id, loading: true, done, total: items.length, next });
-    const Lb = (x) => x?.label?.[lang] || x?.label?.ar || '';
-    aiEncourage({ student, lang, event: { type: 'activity', label: Lb(activity), done, total: items.length, next: next ? Lb(next) : null } })
-      .then((r) => setCheer((c) => (c && c.id === id ? { ...c, ...r, loading: false } : c)));
-  };
-  const taskDone = (instr) => {
-    const id = Date.now();
-    setCheer({ id, loading: true, done: instr.steps.length, total: instr.steps.length, next: null });
-    aiEncourage({ student, lang, event: { type: 'task', total: instr.steps.length, label: instr.steps.map((x) => x.text).join(' / ').slice(0, 120) } })
-      .then((r) => setCheer((c) => (c && c.id === id ? { ...c, ...r, loading: false } : c)));
-  };
-  const [enc, setEnc] = useState(null);
-  const encourage = (event) => {
-    const id = Date.now();
-    setEnc({ id, loading: true });
-    aiEncourage({ student, lang, event }).then((r) => setEnc((e) => (e && e.id === id ? { ...e, ...r, loading: false } : e)));
+    setCheer({ ...praise(activity, done, items.length, student, lang), next });
   };
   const exit = useHold(() => actions.logout());
   useTheme(student?.color, student?.lowStim);
@@ -81,10 +65,10 @@ export default function StudentApp({ studentId }) {
       </header>
 
       <main className="content" style={{ paddingBottom: 130 }}>
-        {tab === 'talk' && <Talk student={student} say={say} aiOn={settings.aiReplies} onModal={setModalOpen} onAction={doAction} onFeedback={(m, v) => encourage({ type: 'feedback', label: m, value: v })} />}
+        {tab === 'talk' && <Talk student={student} say={say} aiOn={settings.aiReplies} onModal={setModalOpen} onAction={doAction} />}
         {tab === 'day' && <MyDay student={student} say={say} style={style} onDone={celebrate} />}
-        {tab === 'steps' && <MySteps student={student} instr={instr} say={say} style={style} onTaskDone={taskDone} />}
-        {tab === 'calm' && <Calm student={student} say={say} auto={timer} onAutoUsed={() => setTimer(null)} onFeedback={(m, v) => encourage({ type: 'feedback', label: m, value: v })} />}
+        {tab === 'steps' && <MySteps student={student} instr={instr} say={say} style={style} />}
+        {tab === 'calm' && <Calm student={student} say={say} auto={timer} onAutoUsed={() => setTimer(null)} />}
       </main>
 
       <nav className="s-tabs">
@@ -98,19 +82,18 @@ export default function StudentApp({ studentId }) {
       </nav>
 
       {needsCheckin ? (
-        <CheckIn student={student} say={say} onDone={(c) => encourage({ type: 'checkin', label: cardLabel(c.label, lang, student), positive: ['happy', 'calm'].includes(c.id) })} />
+        <CheckIn student={student} say={say} />
       ) : pendingChange ? (
         <ChangeNotice change={pendingChange} student={student} say={say} onOk={() => { actions.ackChange(pendingChange.id); setTab('day'); }} />
       ) : pendingReply && !modalOpen ? (
         <ReplyNotice req={pendingReply} say={say} onAction={(a) => { actions.ackReply(pendingReply.id); doAction(a); }} onTimer={(m) => { actions.ackReply(pendingReply.id); setTimer({ min: m, purpose: 'break' }); setTab('calm'); }} />
       ) : null}
-      {cheer && <Cheer cheer={cheer} onClose={() => setCheer(null)} />}
-      {enc && !cheer && <EncourageCard enc={enc} onClose={() => setEnc(null)} />}
+      {cheer && <Cheer cheer={cheer} say={say} onClose={() => setCheer(null)} />}
     </div>
   );
 }
 
-function Talk({ student, say, aiOn, onModal, onAction, onFeedback }) {
+function Talk({ student, say, aiOn, onModal, onAction }) {
   const { lang } = useT();
   const cards = useStore((s) => s.cards);
   const [sent, setSent] = useState(null); // { card, reqId }
@@ -134,7 +117,7 @@ function Talk({ student, say, aiOn, onModal, onAction, onFeedback }) {
 
   return (
     <>
-      <FeedbackAsk studentId={student.id} onAnswer={onFeedback} />
+      <FeedbackAsk studentId={student.id} />
       {groups.map((g) => (
         <section key={g.k}>
           <div className="cat-title"><span className="cat-dot" style={{ background: CATEGORIES[g.k].color }} />{CATEGORIES[g.k][lang]}</div>
@@ -203,19 +186,34 @@ function ReplyBody({ reply, onAction }) {
   );
 }
 
-function Cheer({ cheer, onClose }) {
+const PRAISE = [
+  ['🌟', 'أحسنت! أنهيت {a}.', 'أحسنتِ! أنهيتِ {a}.', 'Well done! You finished {a}.'],
+  ['👏', 'عمل رائع في {a}!', 'عمل رائع في {a}!', 'Great work on {a}!'],
+  ['💛', 'أنا فخور بك! أنهيت {a}.', 'أنا فخورة بكِ! أنهيتِ {a}.', 'I am proud of you! You finished {a}.'],
+  ['⭐', 'ممتاز! نجمة جديدة لك.', 'ممتاز! نجمة جديدة لكِ.', 'Excellent! A new star for you.'],
+  ['👣', 'خطوة جديدة! أنت تتقدم.', 'خطوة جديدة! أنتِ تتقدمين.', 'Another step! You are moving forward.'],
+];
+function praise(activity, done, total, student, lang) {
+  const f = lang === 'ar' && student.gender === 'f';
+  const name = activity.label?.[lang] || activity.label?.ar || '';
+  if (done >= total) return { emoji: '🏆', text: lang === 'ar' ? (f ? 'رائع! أنهيتِ كل يومك. أنتِ بطلة!' : 'رائع! أنهيت كل يومك. أنت بطل!') : 'Amazing! You finished your whole day. You are a star!', done, total };
+  if (done === Math.ceil(total / 2)) return { emoji: '🎉', text: lang === 'ar' ? (f ? 'أنهيتِ نصف يومك! استمري.' : 'أنهيت نصف يومك! استمر.') : 'You finished half your day! Keep going.', done, total };
+  const p = PRAISE[(done + total) % PRAISE.length];
+  return { emoji: p[0], text: (lang === 'ar' ? (f ? p[2] : p[1]) : p[3]).replace('{a}', name), done, total };
+}
+
+function Cheer({ cheer, say, onClose }) {
   const { t, L } = useT();
   useEffect(() => {
-    if (cheer.loading) return;
-    const id = setTimeout(onClose, 8000);
+    quiet(`${cheer.text}${cheer.next ? ` ${t('next')}: ${L(cheer.next.label)}` : ''}`);
+    const id = setTimeout(onClose, 6000);
     return () => clearTimeout(id);
-  }, [cheer.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal onClose={onClose}>
       <div className="cheer">
-        <div className="cheer-emoji">{cheer.loading ? '✨' : cheer.emoji}</div>
-        <div className="cheer-text">{cheer.loading ? <span className="writing">🤖 {t('aiWriting')}</span> : cheer.text}</div>
-        {!cheer.loading && cheer.by === 'ai' && <div className="small muted" style={{ marginTop: 4 }}>🤖 {t('fromAi')}</div>}
+        <div className="cheer-emoji">{cheer.emoji}</div>
+        <div className="cheer-text">{cheer.text}</div>
         <div className="cheer-stars">{[...Array(cheer.total)].map((_, i) => <span key={i} className={i < cheer.done ? 'on' : ''}>★</span>)}</div>
         {cheer.next && (
           <div className="next-card" style={{ marginTop: 14 }}>
@@ -229,23 +227,6 @@ function Cheer({ cheer, onClose }) {
         <button className="btn primary lg block" style={{ marginTop: 14 }} onClick={onClose}>{t('ok')} 👍</button>
       </div>
     </Modal>
-  );
-}
-
-/** Non-blocking encouragement card (check-in, did-it-help answers). */
-function EncourageCard({ enc, onClose }) {
-  const { t } = useT();
-  useEffect(() => {
-    if (enc.loading) return;
-    const id = setTimeout(onClose, 7000);
-    return () => clearTimeout(id);
-  }, [enc.loading]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div className="enc-card" role="status" onClick={onClose}>
-      <span className="e">{enc.loading ? '✨' : enc.emoji}</span>
-      <span className="grow">{enc.loading ? `🤖 ${t('aiWriting')}` : enc.text}</span>
-      <button className="iconbtn sm" aria-label={t('close')} onClick={onClose}>✕</button>
-    </div>
   );
 }
 
@@ -362,12 +343,7 @@ function MyDay({ student, say, style, onDone }) {
   );
 }
 
-function MySteps({ student, instr, say, style, onTaskDone }) {
-  const doStep = (i) => {
-    const finishing = instr && !instr.steps[i].done && instr.steps.filter((x) => !x.done).length === 1;
-    actions.completeStep(instr.id, i);
-    if (finishing) onTaskDone?.(instr);
-  };
+function MySteps({ student, instr, say, style }) {
   const { t, lang } = useT();
   const steps = instr?.steps || [];
   const curIdx = steps.findIndex((s) => !s.done);
@@ -411,7 +387,7 @@ function MySteps({ student, instr, say, style, onTaskDone }) {
     return (
       <>
         {header}
-        <FlipCard item={s} text={s.text} say={say} onDone={() => doStep(curIdx)} doneLabel={t('done')} />
+        <FlipCard item={s} text={s.text} say={say} onDone={() => actions.completeStep(instr.id, curIdx)} doneLabel={t('done')} />
       </>
     );
 
@@ -426,7 +402,7 @@ function MySteps({ student, instr, say, style, onTaskDone }) {
             <Sym item={x} />
             <div className="txt">{i + 1}. {x.text}</div>
             <button className="tl-check" style={x.done ? { background: 'var(--ok)', borderColor: 'var(--ok)', color: '#fff' } : {}}
-              onClick={() => { vibrate(30); doStep(i); }}>{x.done ? '✓' : ''}</button>
+              onClick={() => { vibrate(30); actions.completeStep(instr.id, i); }}>{x.done ? '✓' : ''}</button>
           </div>
         ))}
       </>
@@ -441,7 +417,7 @@ function MySteps({ student, instr, say, style, onTaskDone }) {
             {show && <Sym item={x} />}
             <div className="txt">{i + 1}. {x.text}</div>
             <button className="tl-check" style={x.done ? { background: 'var(--ok)', borderColor: 'var(--ok)', color: '#fff' } : {}}
-              onClick={(e) => { e.stopPropagation(); vibrate(30); doStep(i); }}>{x.done ? '✓' : ''}</button>
+              onClick={(e) => { e.stopPropagation(); vibrate(30); actions.completeStep(instr.id, i); }}>{x.done ? '✓' : ''}</button>
           </div>
         ))}
       </>
@@ -455,7 +431,7 @@ function MySteps({ student, instr, say, style, onTaskDone }) {
         <div className="txt" dir={stepLang === 'ar' ? 'rtl' : 'ltr'}>{s.text}</div>
       </div>
       <div style={{ height: 16 }} />
-      <button className="btn ok lg block" style={{ minHeight: 76, fontSize: 26 }} onClick={() => { vibrate(40); doStep(curIdx); }}>
+      <button className="btn ok lg block" style={{ minHeight: 76, fontSize: 26 }} onClick={() => { vibrate(40); actions.completeStep(instr.id, curIdx); }}>
         {t('done')} ✓
       </button>
     </>
@@ -463,7 +439,7 @@ function MySteps({ student, instr, say, style, onTaskDone }) {
 }
 
 const CHECKIN_IDS = ['happy', 'calm', 'sad', 'anxious', 'angry', 'tired'];
-function CheckIn({ student, say, onDone }) {
+function CheckIn({ student, say }) {
   const { t, lang } = useT();
   const cards = useStore((s) => s.cards);
   const name = cardLabel(student.name, lang);
@@ -476,7 +452,7 @@ function CheckIn({ student, say, onDone }) {
         <div style={{ fontSize: 22, fontWeight: 700 }}>{t('howDoYouFeel')}</div>
         <div className="checkin-grid">
           {CHECKIN_IDS.map((id) => cards[id]).filter(Boolean).map((c) => (
-            <button key={c.id} onClick={() => { vibrate(30); actions.checkin(student.id, c); onDone?.(c); }}>
+            <button key={c.id} onClick={() => { vibrate(30); actions.checkin(student.id, c); }}>
               <Sym item={c} />{cardLabel(c.label, lang, student)}
             </button>
           ))}
@@ -498,7 +474,7 @@ const PURPOSES = [
 ];
 
 /* Calm corner: guided breathing + a visual timer that always says what it is for and what comes next. */
-function Calm({ student, say, auto, onAutoUsed, onFeedback }) {
+function Calm({ student, say, auto, onAutoUsed }) {
   const { t, L } = useT();
   const items = useStore((s) => s.schedules[student.id]?.items || []);
   const nextAct = items.find((i) => i.status !== 'done');
@@ -572,7 +548,7 @@ function Calm({ student, say, auto, onAutoUsed, onFeedback }) {
   );
   return (
     <>
-      <FeedbackAsk studentId={student.id} onAnswer={onFeedback} />
+      <FeedbackAsk studentId={student.id} />
       {phase && breathing}
       <div className="card">
         <div className="cat-title">⏳ {t('visualTimer')}</div>
@@ -631,7 +607,7 @@ function Calm({ student, say, auto, onAutoUsed, onFeedback }) {
 }
 
 /** After a calming suggestion, ask the student (silently) whether it helped. The app learns from it. */
-function FeedbackAsk({ studentId, onAnswer }) {
+function FeedbackAsk({ studentId }) {
   const { t, lang } = useT();
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(id); }, []);
@@ -642,8 +618,8 @@ function FeedbackAsk({ studentId, onAnswer }) {
     <div className="feedback-ask" role="group" aria-label={t('helpedQ')}>
       <span className="e">{m.emoji}</span>
       <div className="grow"><b>{t('helpedQ')}</b><div className="small muted">{m[lang]}</div></div>
-      <button className="fb up" onClick={() => { actions.setFeedback(req.id, 'up'); onAnswer?.(m[lang], 'up'); }} aria-label={t('helpedYes')}>👍</button>
-      <button className="fb down" onClick={() => { actions.setFeedback(req.id, 'down'); onAnswer?.(m[lang], 'down'); }} aria-label={t('helpedNo')}>👎</button>
+      <button className="fb up" onClick={() => actions.setFeedback(req.id, 'up')} aria-label={t('helpedYes')}>👍</button>
+      <button className="fb down" onClick={() => actions.setFeedback(req.id, 'down')} aria-label={t('helpedNo')}>👎</button>
     </div>
   );
 }

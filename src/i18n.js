@@ -227,10 +227,6 @@ export const STRINGS = {
   emergencyPlan: { ar: 'ماذا نفعل في حالة طارئة صحية', en: 'What to do in a health emergency' },
   medicalInfo: { ar: 'المعلومات الطبية', en: 'Medical information' },
 
-
-  aiWriting: { ar: 'يكتب لك رسالة…', en: 'Writing you a message…' },
-  fromAi: { ar: 'رسالة من المساعد الذكي', en: 'A message from your AI helper' },
-
   // student
   talk: { ar: 'أتكلم', en: 'Talk' },
   myDay: { ar: 'يومي', en: 'My day' },

@@ -217,8 +217,6 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
   const [speechLang, setSpeechLang] = useState(lang);
   const [err, setErr] = useState('');
   const [micErr, setMicErr] = useState('');
-  const [audioOk, setAudioOk] = useState(false);
-  const [micTest, setMicTest] = useState(false);
   const mode = useRef('idle');
   const finals = useRef('');
   const partial = useRef('');
@@ -266,7 +264,6 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
       offs = [
         r.onPartial((text) => { partial.current = text; process(); }),
         r.onFinal((text) => { finals.current = `${finals.current} ${text}`; partial.current = ''; process(); }),
-        r.onAudio ? r.onAudio((v) => setAudioOk(v)) : null,
         r.onState((st, reason) => {
           if (st === 'idle' && mode.current !== 'idle') {
             setMode('idle');
@@ -282,16 +279,12 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const micMessage = (code) => ({
-    not_granted: lang === 'ar' ? 'لم يُسمح بالميكروفون. اضغطي على رمز القفل 🔒 بجانب عنوان الصفحة ← الميكروفون ← سماح، ثم أعيدي تحميل الصفحة وحاولي مجددًا.' : 'Microphone permission was refused. Click the lock 🔒 next to the address → Microphone → Allow, reload and try again.',
+    not_granted: lang === 'ar' ? 'لم يُسمح بالميكروفون. اسمحي به من إعدادات المتصفح/الصفحة ثم حاولي مجددًا.' : 'Microphone permission was refused. Allow it in the browser/page settings and try again.',
     dismissed: lang === 'ar' ? 'أُغلقت نافذة الإذن. اضغطي «ابدأ الاستماع» مرة أخرى ووافقي.' : 'The permission prompt was closed. Tap Start listening again and allow it.',
     unavailable: lang === 'ar' ? 'التعرّف على الكلام غير متاح بهذه اللغة هنا. اضغطي مرة أخرى للمحاولة بلغة المتصفح.' : 'Speech recognition is not available in this language here. Tap again to try the browser language.',
     no_gesture: lang === 'ar' ? 'اضغطي الزر مرة أخرى لبدء الاستماع.' : 'Tap the button again to start listening.',
     hidden: lang === 'ar' ? 'توقف الاستماع لأن الصفحة أصبحت مخفية. ابدئي مجددًا.' : 'Listening stopped because the page was hidden. Start again.',
     viewer_stopped: lang === 'ar' ? 'تم إيقاف الاستماع.' : 'Listening was stopped.',
-    service_blocked: lang === 'ar' ? 'المتصفح منع خدمة التعرّف على الكلام. استخدمي Google Chrome (وليس Brave أو Opera أو Firefox)، وتأكدي أن الصفحة مفتوحة عبر https.' : 'The browser blocked the speech service. Use Google Chrome (not Brave, Opera or Firefox) over https.',
-    network: lang === 'ar' ? 'Chrome لم يستطع الوصول إلى خدمة Google للتعرّف على الكلام. تأكدي من الاتصال بالإنترنت وأنك تستخدمين Google Chrome (متصفحات مثل Brave وEdge أحيانًا لا تدعم هذه الخدمة)، ثم حاولي مجددًا.' : "Chrome couldn't reach Google's speech service. Check the internet connection and use Google Chrome (Brave/Edge often don't support it), then try again.",
-    no_mic: lang === 'ar' ? 'لم يُعثر على ميكروفون. وصّلي ميكروفونًا أو تأكدي أنه غير مستخدم من برنامج آخر، ثم جرّبي «اختبار الميكروفون».' : 'No microphone was found. Plug one in or close apps using it, then try “Test the microphone”.',
-    lang_unsupported: lang === 'ar' ? 'هذه اللغة غير مدعومة في هذا المتصفح. جرّبي English في نافذة الكلمات، أو استخدمي Google Chrome.' : 'This language is not supported in this browser. Try English, or use Google Chrome.',
     rate_limited: lang === 'ar' ? 'الميكروفون مستخدم الآن (ربما في محادثة Claude أخرى). انتظري قليلًا ثم حاولي.' : 'The microphone is busy (maybe in another Claude chat). Wait a moment and try again.',
     time_limit: lang === 'ar' ? 'انتهت مدة الاستماع القصوى. اضغطي «ابدأ الاستماع» مرة أخرى.' : 'The listening time limit was reached. Tap Start listening again.',
     upstream_error: lang === 'ar'
@@ -341,9 +334,6 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
         </div>
       )}
       {rec === null && <div className="warn-box">{t('micUnavailable')}</div>}
-      {rec && <div className="small muted" style={{ marginBottom: 8 }}>🔧 {lang === 'ar' ? 'محرّك التعرّف على الكلام' : 'Speech engine'}: <b>{{ claude: 'claude.ai', native: lang === 'ar' ? 'الهاتف (Google)' : 'Phone (Google)', browser: 'Chrome (Google)' }[rec.kind]}</b> • {browserName()}</div>}
-      <button className="btn block" style={{ marginBottom: 10 }} onClick={() => setMicTest(true)}>🎙️ {lang === 'ar' ? 'اختبار الميكروفون' : 'Test the microphone'}</button>
-      {micTest && <MicTest onClose={() => setMicTest(false)} />}
       {micErr && <div className="warn-box" role="alert">⚠️ {micErr}</div>}
       {rec && (
         <>
@@ -357,9 +347,6 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
               <div className={`voice-status ${state}`}>
                 {state === 'waiting' ? `👂 ${t('waitingKeyword')} «${kw.current.start}»` : `${t('recording')} «${kw.current.stop}»`}
               </div>
-              {state !== 'idle' && rec?.kind === 'browser' && (
-                <div className="small" style={{ margin: '6px 0' }}>{audioOk ? (audioOk === 'speech' ? '🟢 ' + (lang === 'ar' ? 'يسمع كلامًا' : 'Hearing speech') : '🟢 ' + (lang === 'ar' ? 'الميكروفون متصل' : 'Microphone connected')) : '⚪ ' + (lang === 'ar' ? 'بانتظار الميكروفون…' : 'Waiting for the microphone…')}</div>
-              )}
               <div className="heard">
                 <div className="small" style={{ fontWeight: 800 }}>🎧 {lang === 'ar' ? 'ما أسمعه الآن' : 'What I hear now'}</div>
                 <div className="heard-txt">{heard || (lang === 'ar' ? '… (تكلّمي، يجب أن تظهر كلماتك هنا)' : '… (speak — your words should appear here)')}</div>
@@ -398,69 +385,5 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
         </Modal>
       )}
     </div>
-  );
-}
-
-function browserName() {
-  const ua = navigator.userAgent;
-  if (/Edg\//.test(ua)) return 'Edge';
-  if (/OPR\//.test(ua)) return 'Opera';
-  if (navigator.brave) return 'Brave';
-  if (/SamsungBrowser/.test(ua)) return 'Samsung Internet';
-  if (/Chrome\//.test(ua)) return /Android/.test(ua) ? 'Chrome (Android)' : 'Chrome';
-  if (/Firefox\//.test(ua)) return 'Firefox';
-  if (/Safari\//.test(ua)) return 'Safari';
-  return 'unknown';
-}
-
-/** Checks the microphone itself (no speech service): a level bar that moves with the voice. Nothing is recorded. */
-function MicTest({ onClose }) {
-  const { t, lang } = useT();
-  const ar = lang === 'ar';
-  const [level, setLevel] = useState(0);
-  const [peak, setPeak] = useState(0);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    let stream, ctx, raf, alive = true;
-    (async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw { name: 'NotSupported' };
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!alive) { stream.getTracks().forEach((x) => x.stop()); return; }
-        ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const an = ctx.createAnalyser(); an.fftSize = 512;
-        ctx.createMediaStreamSource(stream).connect(an);
-        const buf = new Uint8Array(an.fftSize);
-        const tick = () => {
-          an.getByteTimeDomainData(buf);
-          let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
-          const rms = Math.min(1, Math.sqrt(sum / buf.length) / 40);
-          setLevel(rms); setPeak((p) => Math.max(p * 0.995, rms));
-          raf = requestAnimationFrame(tick);
-        };
-        tick();
-      } catch (e) {
-        setErr(e?.name === 'NotAllowedError' ? (ar ? 'لم يُسمح بالميكروفون: اضغطي رمز القفل 🔒 بجانب العنوان ← الميكروفون ← سماح، ثم أعيدي التحميل.' : 'Microphone not allowed: click the lock 🔒 → Microphone → Allow, then reload.')
-          : e?.name === 'NotFoundError' ? (ar ? 'لا يوجد ميكروفون متصل بهذا الجهاز.' : 'No microphone is connected.')
-          : (ar ? `تعذّر تشغيل الميكروفون (${e?.name || 'unknown'}). جرّبي متصفح Google Chrome.` : `Could not start the microphone (${e?.name || 'unknown'}). Try Google Chrome.`));
-      }
-    })();
-    return () => { alive = false; cancelAnimationFrame(raf); stream?.getTracks().forEach((x) => x.stop()); ctx?.close?.(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <Modal onClose={onClose}>
-      <h2>🎙️ {ar ? 'اختبار الميكروفون' : 'Test the microphone'}</h2>
-      <div className="info-box small">{ar ? 'تكلّمي بصوت عادي. إذا تحرّك الشريط فالميكروفون يعمل. لا يتم تسجيل أي شيء.' : 'Speak normally. If the bar moves, the microphone works. Nothing is recorded.'}</div>
-      {err ? <div className="warn-box" role="alert">⚠️ {err}</div> : (
-        <>
-          <div className="mic-meter"><span style={{ width: `${Math.round(level * 100)}%` }} /></div>
-          <div className="small" style={{ marginTop: 8, fontWeight: 800 }}>
-            {peak > 0.25 ? `✅ ${ar ? 'الميكروفون يعمل ويسمع صوتك.' : 'The microphone works and hears you.'}` : `… ${ar ? 'تكلّمي الآن' : 'Speak now'}`}
-          </div>
-          {peak > 0.25 && <div className="small muted" style={{ marginTop: 6 }}>{ar ? 'إذا كان الميكروفون يعمل لكن الكلمات لا تظهر عند الاستماع، فالمشكلة في خدمة التعرّف على الكلام: استخدمي Google Chrome مع اتصال إنترنت.' : 'If the microphone works but words do not appear while listening, the speech service is the problem: use Google Chrome with an internet connection.'}</div>}
-        </>
-      )}
-      <button className="btn block" style={{ marginTop: 14 }} onClick={onClose}>{t('close')}</button>
-    </Modal>
   );
 }

@@ -216,13 +216,6 @@ export const actions = {
     });
     return id;
   },
-  removeCameraData: () =>
-    setState((s) => {
-      s.requests = s.requests.filter((r) => !r.sensor);
-      s.students.forEach((st) => { delete st.movementConsent; });
-      if (s.meta?.settings) delete s.meta.settings.movementCheck;
-      return s;
-    }),
   // 👍/👎 from the student on whether the helper's suggestion helped
   setFeedback: (reqId, value) =>
     setState((s) => {

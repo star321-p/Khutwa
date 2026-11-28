@@ -1,4 +1,4 @@
-# خطوة – Khutwa 🪜
+# خطوة – Khutwa 👣
 
 تطبيق أندرويد لدعم الطلاب ذوي اضطراب طيف التوحد: تواصل بصري مع المعلمة، جدول يومي مصوّر، مبسّط تعليمات، وتقرير يومي لولي الأمر.
 
@@ -48,7 +48,6 @@ cd android && ./gradlew assembleDebug
 ```
 
 
-## نسخة GitHub Pages (المايك بالعربي في Chrome)
-بعد رفع المشروع على GitHub: Settings ← Pages ← Source: **GitHub Actions**. كل `push` على `main` يبني الموقع وينشره تلقائيًا على
-`https://<اسم-المستخدم>.github.io/<اسم-المستودع>/`.
-في هذه النسخة: المايك يعمل بالعربي عبر التعرف على الكلام في Chrome، والبيانات محفوظة على كل جهاز، والذكاء الاصطناعي يستخدم البدائل المحلية.
+## نسخة GitHub Pages
+كل `push` على `main` يبني الموقع وينشره تلقائيًا على https://star321-p.github.io/Khutwa/
+تطبيق الأندرويد: https://github.com/star321-p/Khutwa/raw/main/Khutwa.apk
