@@ -85,9 +85,10 @@ function ChildProfile({ student }) {
   const [style, setStyle] = useState(student.learningStyle || 'pictures');
   const [info, setInfo] = useState(student.info || {});
   const [lowStim, setLowStim] = useState(!!student.lowStim);
+  const [moveOk, setMoveOk] = useState(!!student.movementConsent);
   const [ok, setOk] = useState(false);
   const save = () => {
-    actions.upsertStudent({ id: student.id, learningStyle: style, info, lowStim, learningStyleSetAt: Date.now() });
+    actions.upsertStudent({ id: student.id, learningStyle: style, info, lowStim, movementConsent: moveOk, learningStyleSetAt: Date.now() });
     const summary = lang === 'ar'
       ? `📋 حدّثنا معلومات ${L(student.name)}. نمط التعلم المناسب: ${t('ls_' + style)}.${info.calmers ? ` ما يساعده على الهدوء: ${info.calmers}.` : ''}`
       : `📋 We updated ${L(student.name)}'s info. Learning style: ${t('ls_' + style)}.${info.calmers ? ` What helps them calm down: ${info.calmers}.` : ''}`;
@@ -119,6 +120,7 @@ function ChildProfile({ student }) {
           </label>
         ))}
         <Toggle label={t('lowStim')} on={lowStim} onChange={(v) => { setLowStim(v); setOk(false); }} />
+        <Toggle label={`📷 ${t('movementConsent')}`} hint={t('movementConsentHint')} on={moveOk} onChange={(v) => { setMoveOk(v); setOk(false); }} />
       </div>
       <div className="section-title">⚕️ {t('medicalInfo')}</div>
       <div className="card">

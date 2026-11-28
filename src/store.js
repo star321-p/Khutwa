@@ -10,7 +10,7 @@ export const todayStr = (d = new Date()) =>
 export const stratKey = (studentId, date = todayStr()) => `${studentId}:${date}`;
 
 export const DEFAULT_SETTINGS = {
-  photosAllowed: true, tts: true, aiReplies: true, aiSimplify: true,
+  photosAllowed: true, tts: true, aiReplies: true, aiSimplify: true, movementCheck: false,
   startKeyword: { ar: 'خطواتي ابدأ', en: 'my steps start' },
   stopKeyword: { ar: 'خطواتي انتهى', en: 'my steps stop' },
 };
@@ -216,6 +216,28 @@ export const actions = {
     });
     return id;
   },
+  // Movement check-in: the teacher is told right away; the student's choice is added when made.
+  sensorAlert: (studentId, level) => {
+    const id = uid();
+    setState((s) => {
+      s.requests.push({
+        id, studentId, ts: Date.now(), status: 'new', replySeen: true, sensor: true, level,
+        card: { id: 'movement', emoji: '📷', label: { ar: 'الحركة أعلى من المعتاد', en: 'Movement higher than usual' }, category: 'sensor' },
+      });
+      return s;
+    });
+    return id;
+  },
+  setSensorChoice: (id, choice) =>
+    setState((s) => {
+      const r = s.requests.find((x) => x.id === id);
+      if (!r) return s;
+      r.choice = choice;
+      if (['breathe', 'break', 'quiet'].includes(choice)) {
+        r.reply = { emoji: { breathe: '🌬️', break: '⏸️', quiet: '🛋️' }[choice], text: { ar: 'اختار الطالب طريقة للهدوء', en: 'The student chose a calming option' }, action: choice, by: 'auto' };
+      }
+      return s;
+    }),
   // 👍/👎 from the student on whether the helper's suggestion helped
   setFeedback: (reqId, value) =>
     setState((s) => {

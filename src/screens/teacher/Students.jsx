@@ -55,6 +55,7 @@ function ChildInfo({ student, onClose }) {
         <Avatar student={s} />
         <div className="grow"><h2 style={{ margin: 0 }}>{L(s.name)}</h2><span className="code-badge">{s.code}</span></div>
       </div>
+      <div className={`pill ${s.movementConsent ? 'ok' : ''}`} style={{ marginBottom: 6 }}>📷 {s.movementConsent ? t('consentOn') : t('consentOff')}</div>
       <div className="pill primary" style={{ marginBottom: 10 }}>{LS_ICON[s.learningStyle || 'pictures']} {t('learningStyle')}: {t('ls_' + (s.learningStyle || 'pictures'))}</div>
       {(info.conditions || info.medications || info.emergencyPlan || info.medical) && (
         <div className="medical-box">

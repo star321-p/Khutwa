@@ -227,6 +227,20 @@ export const STRINGS = {
   emergencyPlan: { ar: 'ماذا نفعل في حالة طارئة صحية', en: 'What to do in a health emergency' },
   medicalInfo: { ar: 'المعلومات الطبية', en: 'Medical information' },
 
+  camOn: { ar: 'الكاميرا تعمل', en: 'Camera on' },
+  camOnHint: { ar: 'فحص الحركة يعمل: يقيس كمية الحركة فقط، بدون تسجيل أو صور.', en: 'Movement check-in is on: it measures only the amount of movement, no recording or photos.' },
+  moveAsk: { ar: 'هل تريد شيئًا يساعدك الآن؟', en: 'Would something help you right now?' },
+  imFine: { ar: 'أنا بخير', en: "I'm fine" },
+  movementCheck: { ar: 'فحص الحركة بالكاميرا', en: 'Movement check-in (camera)' },
+  movementCheckHint: { ar: 'يعمل فقط للطلاب الذين وافق أهلهم، وفي تطبيق الأندرويد (موقع claude.ai لا يسمح بالكاميرا). يقيس كمية الحركة فقط مقارنة بالمعتاد للطفل نفسه — بلا تسجيل ولا صور ولا تحليل للوجه.', en: "Works only for students whose parents agreed, in the Android app (claude.ai pages can't use the camera). Measures only the amount of movement compared with the child's own usual level — no recording, photos or face analysis." },
+  movementConsent: { ar: 'أوافق على فحص الحركة بالكاميرا لطفلي', en: 'I agree to the camera movement check-in for my child' },
+  movementConsentHint: { ar: 'عند زيادة الحركة بشكل واضح عن المعتاد لطفلكم، يسأله التطبيق بهدوء إن كان يريد استراحة، وتصل المعلمة رسالة. لا يتم تسجيل أي فيديو أو صورة، ولا يُحلَّل الوجه، ولا تخرج أي صورة من الجهاز. يمكنكم إيقافه في أي وقت.', en: "If movement stays clearly above your child's usual level, the app quietly asks if they want a break and the teacher gets a message. No video or photo is recorded, the face is not analysed, and no image leaves the device. You can turn it off anytime." },
+  movementAlert: { ar: 'الحركة أعلى من المعتاد', en: 'Movement higher than usual' },
+  studentChose: { ar: 'اختار الطالب', en: 'Student chose' },
+  noChoiceYet: { ar: 'لم يختر بعد', en: 'No choice yet' },
+  consentOn: { ar: 'وافق الأهل على فحص الحركة', en: 'Parents agreed to movement check-in' },
+  consentOff: { ar: 'لم يوافق الأهل على فحص الحركة', en: 'Parents have not agreed to movement check-in' },
+
   // student
   talk: { ar: 'أتكلم', en: 'Talk' },
   myDay: { ar: 'يومي', en: 'My day' },

@@ -515,3 +515,11 @@ html.low-stim .flip.on .front { visibility: hidden; }
 .medical-box { padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); border: 1px solid var(--warn); margin-bottom: 10px; display: grid; gap: 4px; font-size: 15px; }
 .tag-sample { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); vertical-align: middle; }
 @media (max-width: 420px) { .learn-row { grid-template-columns: 110px 1fr 50px; } }
+
+/* ---------- movement check-in ---------- */
+.cam-on { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 800; font-size: 13px; border: 1.5px solid var(--primary); }
+.move-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.move-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px; border-radius: 20px; background: var(--primary-soft); font-weight: 800; font-size: 16px; border: 2px solid transparent; }
+.move-opt .e { font-size: 38px; }
+.move-opt.fine { background: var(--surface-2); }
+.move-opt:active { border-color: var(--primary); }

@@ -36,6 +36,7 @@ export default function Settings() {
       </div>
 
       <div className="card">
+        <Toggle label={`📷 ${t('movementCheck')}`} hint={t('movementCheckHint')} on={!!s.movementCheck} onChange={(v) => actions.updateSettings({ movementCheck: v })} />
         <Toggle label={t('photosAllowed')} on={s.photosAllowed} onChange={(v) => actions.updateSettings({ photosAllowed: v })} />
         <Toggle label={t('speakAloud')} on={s.tts} onChange={(v) => actions.updateSettings({ tts: v })} />
       </div>

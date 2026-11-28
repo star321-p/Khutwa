@@ -6,6 +6,7 @@ import { speak, vibrate, chime } from '../../tts.js';
 import { aiReply } from '../../ai.js';
 import { FlipCard, Player } from './LearnViews.jsx';
 import { pendingFeedback, STRATEGY_META } from '../../learn.js';
+import { MovementMonitor } from '../../movement.js';
 
 export default function StudentApp({ studentId }) {
   const { t, lang } = useT();
@@ -25,6 +26,11 @@ export default function StudentApp({ studentId }) {
   const [timer, setTimer] = useState(null); // { min, purpose }
   const [modalOpen, setModalOpen] = useState(false);
   const [cheer, setCheer] = useState(null); // { text, emoji, next }
+  const [moveAlert, setMoveAlert] = useState(null); // request id of a movement check-in
+  const camStatus = useMovement(student && settings.movementCheck && student.movementConsent, (info) => {
+    const id = actions.sensorAlert(student.id, info.level);
+    setMoveAlert(id);
+  });
   const doAction = (action) => {
     if (action === 'breathe') { setTimer({ breathe: true }); setTab('calm'); }
     else if (action === 'break') { setTimer({ min: 5, purpose: 'break' }); setTab('calm'); }
@@ -55,6 +61,7 @@ export default function StudentApp({ studentId }) {
     <div className="app student">
       <header className="topbar">
         <div className="s-hello"><Avatar student={student} /><b>{name}</b></div>
+        {camStatus === 'on' && <span className="cam-on" title={t('camOnHint')}>📷 <span className="hide-sm">{t('camOn')}</span></span>}
         <span className="stars" title={t('myStars')}>⭐ {stars}</span>
         <div className="logout-hold">
           <button className={`exitbtn ${exit.holding ? 'holding' : ''}`} {...exit.handlers} aria-label={t('holdToExit')} title={t('holdToExit')}>
@@ -89,6 +96,9 @@ export default function StudentApp({ studentId }) {
         <ReplyNotice req={pendingReply} say={say} onAction={(a) => { actions.ackReply(pendingReply.id); doAction(a); }} onTimer={(m) => { actions.ackReply(pendingReply.id); setTimer({ min: m, purpose: 'break' }); setTab('calm'); }} />
       ) : null}
       {cheer && <Cheer cheer={cheer} say={say} onClose={() => setCheer(null)} />}
+      {moveAlert && !needsCheckin && (
+        <MovementPrompt onChoose={(choice) => { actions.setSensorChoice(moveAlert, choice); setMoveAlert(null); doAction(choice); }} />
+      )}
     </div>
   );
 }
@@ -621,5 +631,40 @@ function FeedbackAsk({ studentId }) {
       <button className="fb up" onClick={() => actions.setFeedback(req.id, 'up')} aria-label={t('helpedYes')}>👍</button>
       <button className="fb down" onClick={() => actions.setFeedback(req.id, 'down')} aria-label={t('helpedNo')}>👎</button>
     </div>
+  );
+}
+
+/** Starts/stops the on-device movement check-in. Returns 'on' | 'off' | 'denied' | 'unavailable'. */
+function useMovement(enabled, onTrigger) {
+  const [status, setStatus] = useState('off');
+  const cbRef = useRef(onTrigger);
+  cbRef.current = onTrigger;
+  useEffect(() => {
+    if (!enabled) return;
+    const m = new MovementMonitor();
+    m.start({ onTrigger: (info) => cbRef.current(info), onStatus: setStatus });
+    // test hook (only when explicitly enabled on this device)
+    try { if (localStorage.getItem('khutwa-test') === '1') window.__khutwaMovement = m; } catch (e) { /* ignore */ }
+    return () => m.stop();
+  }, [enabled]);
+  return status;
+}
+
+/** Silent, gentle prompt when movement stays higher than this child's usual level. The child chooses. */
+function MovementPrompt({ onChoose }) {
+  const { t } = useT();
+  const opts = [['break', '⏸️', 'actBreak'], ['quiet', '🛋️', 'actQuiet'], ['breathe', '🌬️', 'actBreathe'], ['fine', '👍', 'imFine']];
+  return (
+    <Modal>
+      <div className="big-confirm">
+        <div style={{ fontSize: 56 }}>🌿</div>
+        <div className="label" style={{ fontSize: 26 }}>{t('moveAsk')}</div>
+        <div className="move-opts">
+          {opts.map(([k, e, label]) => (
+            <button key={k} className={`move-opt ${k === 'fine' ? 'fine' : ''}`} onClick={() => onChoose(k)}><span className="e">{e}</span>{t(label)}</button>
+          ))}
+        </div>
+      </div>
+    </Modal>
   );
 }
