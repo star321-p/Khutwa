@@ -242,6 +242,9 @@ export const STRINGS = {
   consentOn: { ar: 'وافق الأهل على فحص الحركة', en: 'Parents agreed to movement check-in' },
   consentOff: { ar: 'لم يوافق الأهل على فحص الحركة', en: 'Parents have not agreed to movement check-in' },
 
+  aiWriting: { ar: 'يكتب لك رسالة…', en: 'Writing you a message…' },
+  fromAi: { ar: 'رسالة من المساعد الذكي', en: 'A message from your AI helper' },
+
   // student
   talk: { ar: 'أتكلم', en: 'Talk' },
   myDay: { ar: 'يومي', en: 'My day' },

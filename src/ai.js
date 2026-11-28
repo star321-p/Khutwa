@@ -87,7 +87,7 @@ The student just tapped this picture card: "${label}" (category: ${card.category
 ${profile}
 ${learnedNote}
 Tell the student exactly what to do right now. Write in ${LANG_NAME[lang]}:
-- "text": one short calm sentence (max ${MAX_WORDS[level]} words) that names the feeling or need and gives the plan.
+- "text": one short calm sentence (max ${MAX_WORDS[level] + 4} words) that FIRST encourages the student for expressing themselves (positive or negative), then names the feeling or need and gives the plan. For pleasant feelings, praise them and encourage them to keep going.
 - "steps": 1 to 3 tiny concrete actions, each max ${MAX_WORDS[level]} words, each with one emoji. Use what helps this child when known.
 - "action": one in-app helper to offer: "breathe" (guided breathing), "break" (5-minute break timer), "quiet" (3 minutes in the calm corner), "raise_hand" (when an adult must act, e.g. bathroom, help), or "none".
 Rules: literal words (no idioms or metaphors); warm; no questions; do NOT say "your message was received" or "I told your teacher"; never promise things only adults decide (going home now, food now) — give a waiting plan instead; no medical advice; safe actions only (no leaving the room alone).
@@ -173,4 +173,64 @@ Return only JSON: {"items":[{"name":"...","text":"..."}],"suggestion":"..."}`;
     if (r && Array.isArray(r.items)) return { items: r.items.filter((x) => x?.text).slice(0, 3), suggestion: typeof r.suggestion === 'string' ? r.suggestion : '' };
   } catch (e) { /* fall back */ }
   return null;
+}
+
+
+/* ---------- AI encouragement ----------
+ * A short, specific, warm message written by the AI for this exact moment: finishing an activity,
+ * finishing a task, expressing a feeling, the morning check-in, or answering "did it help?".
+ * Avoids repeating the last messages. Pre-written lines are used ONLY when no AI is available
+ * (e.g. the Android app offline).
+ */
+const RECENT_KEY = (id) => `khutwa-enc-${id}`;
+function recentMessages(id) {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY(id)) || '[]'); } catch (e) { return []; }
+}
+function remember(id, text) {
+  try { localStorage.setItem(RECENT_KEY(id), JSON.stringify([...recentMessages(id), text].slice(-6))); } catch (e) { /* ignore */ }
+}
+
+function fallbackEncourage(event, lang, f) {
+  const ar = lang === 'ar';
+  const T = (m, fem, en) => (ar ? (f ? fem : m) : en);
+  switch (event.type) {
+    case 'activity': return { emoji: '🌟', text: T(`أحسنت! أنهيت ${event.label}.`, `أحسنتِ! أنهيتِ ${event.label}.`, `Well done! You finished ${event.label}.`) };
+    case 'task': return { emoji: '🏆', text: T('رائع! أنهيت كل خطوات المهمة.', 'رائع! أنهيتِ كل خطوات المهمة.', 'Great! You finished every step of the task.') };
+    case 'checkin': return { emoji: '💛', text: T('شكرًا لأنك أخبرتنا كيف تشعر.', 'شكرًا لأنكِ أخبرتِنا كيف تشعرين.', 'Thank you for telling us how you feel.') };
+    case 'feedback': return { emoji: '👍', text: T('شكرًا! هذا يساعدنا لنعرف ما يناسبك.', 'شكرًا! هذا يساعدنا لنعرف ما يناسبكِ.', 'Thank you! This helps us learn what suits you.') };
+    default: return { emoji: '💛', text: T('أحسنت!', 'أحسنتِ!', 'Well done!') };
+  }
+}
+
+/** @returns {Promise<{emoji:string, text:string, by:'ai'|'auto'}>} */
+export async function aiEncourage({ student, lang, event }) {
+  const f = student?.gender === 'f' && lang === 'ar';
+  const sample = await cap('sample');
+  if (!sample?.json) return { ...fallbackEncourage(event, lang, f), by: 'auto' };
+  const level = student?.level || 2;
+  const name = student?.name?.[lang] || student?.name?.ar || '';
+  const likes = student?.info?.likes ? `Things this child likes (you may mention one, literally): ${student.info.likes}.` : '';
+  const what = {
+    activity: `The student just finished the activity "${event.label}" on their visual schedule (${event.done} of ${event.total} done today).${event.next ? ` Next activity: "${event.next}".` : ' That was the last activity of the day.'}`,
+    task: `The student just finished all ${event.total} steps of a task from the teacher${event.label ? ` ("${event.label}")` : ''}.`,
+    checkin: `In the morning check-in the student chose the feeling "${event.label}" (${event.positive ? 'a pleasant feeling' : 'a difficult feeling'}).`,
+    feedback: `The student answered whether a calming strategy ("${event.label}") helped: ${event.value === 'up' ? 'yes, it helped' : 'no, it did not help'}.`,
+  }[event.type] || 'The student did something positive.';
+  const prompt = `You write ONE short encouraging message to a student on the autism spectrum (age 6-14), shown silently on screen.
+${what}
+${likes}
+Write in ${LANG_NAME[lang]}, max ${MAX_WORDS[level] + 4} words. Use the student's first name "${name}" at most once.
+Rules: specific to what just happened; warm and calm, not over-excited; literal words (no idioms, sarcasm or metaphors); no questions; ${event.type === 'checkin' && !event.positive ? 'acknowledge the feeling kindly and praise them for sharing it; do not tell them to feel differently;' : ''} ${event.type === 'feedback' && event.value === 'down' ? 'thank them for being honest and say we will try something else next time;' : ''} never mention grades, punishments or comparisons with other children.
+${f ? 'Address the student in the feminine form.' : ''}
+Do not repeat or closely copy these recent messages: ${JSON.stringify(recentMessages(student?.id || 'x'))}
+Return only JSON: {"emoji":"<one emoji>","text":"<message>"}`;
+  try {
+    const r = await sample.json(prompt, { modelTier: 'quick', cache: false });
+    if (r && typeof r.text === 'string' && r.text.trim()) {
+      const text = r.text.trim().slice(0, 160);
+      remember(student?.id || 'x', text);
+      return { emoji: typeof r.emoji === 'string' && r.emoji ? [...r.emoji][0] : '🌟', text, by: 'ai' };
+    }
+  } catch (e) { /* fall back */ }
+  return { ...fallbackEncourage(event, lang, f), by: 'auto' };
 }
