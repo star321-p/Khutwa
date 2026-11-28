@@ -8,7 +8,7 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { cap } from './cap.js';
 
 function emitter() {
-  const subs = { partial: new Set(), final: new Set(), state: new Set() };
+  const subs = { partial: new Set(), final: new Set(), state: new Set(), audio: new Set() };
   return {
     subs,
     on: (k) => (fn) => { subs[k].add(fn); return () => subs[k].delete(fn); },
@@ -95,8 +95,19 @@ async function pick() {
             if (ev.results[i].isFinal) e.emit('final', txt); else e.emit('partial', txt);
           }
         };
-        rec.onend = () => { if (active) { try { rec.start(); } catch (err) { /* ignore */ } } else e.emit('state', 'idle'); };
-        rec.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { active = false; e.emit('state', 'idle', 'not_granted'); } };
+        let lastErr = null;
+        rec.onaudiostart = () => e.emit('audio', true);
+        rec.onspeechstart = () => e.emit('audio', 'speech');
+        rec.onend = () => {
+          if (active) { try { rec.start(); } catch (err) { /* ignore */ } }
+          else e.emit('state', 'idle', lastErr);
+        };
+        // Chrome error codes: not-allowed, service-not-allowed, network, audio-capture,
+        // language-not-supported, no-speech, aborted, bad-grammar. The first five stop listening.
+        rec.onerror = (ev) => {
+          const map = { 'not-allowed': 'not_granted', 'service-not-allowed': 'service_blocked', network: 'network', 'audio-capture': 'no_mic', 'language-not-supported': 'lang_unsupported' };
+          if (map[ev.error]) { lastErr = map[ev.error]; active = false; }
+        };
         rec.start();
         e.emit('state', 'listening');
         return Promise.resolve();
@@ -105,6 +116,7 @@ async function pick() {
       onPartial: e.on('partial'),
       onFinal: e.on('final'),
       onState: e.on('state'),
+      onAudio: e.on('audio'),
     };
   }
   return null;
