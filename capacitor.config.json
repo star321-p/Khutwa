@@ -1,0 +1,6 @@
+{
+  "appId": "app.mysteps.autism",
+  "appName": "My Steps",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#f6f4ef" }
+}
