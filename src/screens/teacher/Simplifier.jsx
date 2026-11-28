@@ -257,7 +257,10 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
         r.onState((st, reason) => {
           if (st === 'idle' && mode.current !== 'idle') {
             setMode('idle');
-            if (reason && reason !== 'stopped') setMicErr(micMessage(reason));
+            if (reason && reason !== 'stopped') {
+              if (reason === 'upstream_error' || reason === 'unavailable') noLang.current = true;
+              setMicErr(micMessage(reason));
+            }
           }
         }),
       ];
@@ -272,6 +275,11 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
     no_gesture: lang === 'ar' ? 'اضغطي الزر مرة أخرى لبدء الاستماع.' : 'Tap the button again to start listening.',
     hidden: lang === 'ar' ? 'توقف الاستماع لأن الصفحة أصبحت مخفية. ابدئي مجددًا.' : 'Listening stopped because the page was hidden. Start again.',
     viewer_stopped: lang === 'ar' ? 'تم إيقاف الاستماع.' : 'Listening was stopped.',
+    rate_limited: lang === 'ar' ? 'الميكروفون مستخدم الآن (ربما في محادثة Claude أخرى). انتظري قليلًا ثم حاولي.' : 'The microphone is busy (maybe in another Claude chat). Wait a moment and try again.',
+    time_limit: lang === 'ar' ? 'انتهت مدة الاستماع القصوى. اضغطي «ابدأ الاستماع» مرة أخرى.' : 'The listening time limit was reached. Tap Start listening again.',
+    upstream_error: lang === 'ar'
+      ? 'فشل الميكروفون أو خدمة تحويل الكلام إلى نص (upstream_error). جرّبي: ١) تأكدي أن المتصفح مسموح له باستخدام الميكروفون في إعدادات الجهاز (ماك: الإعدادات ← الخصوصية ← الميكروفون ← Chrome؛ ويندوز: الإعدادات ← الخصوصية ← الميكروفون). ٢) أغلقي أي برنامج آخر يستخدم الميكروفون (Zoom/Teams). ٣) اضغطي «ابدأ الاستماع» مرة أخرى — سأحاول هذه المرة بلغة المتصفح. ٤) إن استمر الخطأ مع العربية فقط، جرّبي «English» في نافذة الكلمات لمعرفة إن كانت المشكلة في دعم العربية. البديل المضمون للعربية: تطبيق الأندرويد.'
+      : 'The microphone or the speech-to-text service failed (upstream_error). Try: 1) make sure the browser may use the microphone in your device settings; 2) close other apps using the mic (Zoom/Teams); 3) tap Start listening again — next time I will use the browser language; 4) if it only fails in Arabic, try English in the words window. Reliable alternative for Arabic: the Android app.',
   }[code] || (lang === 'ar' ? `تعذّر تشغيل الميكروفون (${code}).` : `Could not start the microphone (${code}).`));
 
   const ask = () => { const k = kwFor(speechLang); setWords(k); setErr(''); setMicErr(''); setAsking(true); };
@@ -287,7 +295,7 @@ function VoiceCapture({ settings, onCaptured, disabled, busy }) {
     // Start inside this click: the microphone permission needs the teacher's gesture.
     Promise.resolve(rec.start(noLang.current ? undefined : speechLang)).catch((e) => {
       const code = e?.code || 'unknown';
-      if (code === 'unavailable') noLang.current = true;
+      if (code === 'unavailable' || code === 'upstream_error') noLang.current = true;
       setMode('idle');
       setMicErr(micMessage(code));
     });
