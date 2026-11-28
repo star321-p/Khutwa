@@ -4,7 +4,7 @@ css = open(glob.glob('dist-web/assets/*.css')[0]).read()
 js = open(glob.glob('dist-web/assets/*.js')[0]).read()
 print('</script hits:', js.lower().count('</script'), ' <!-- hits:', js.count('<!--'), ' <script hits:', js.lower().count('<script'), file=sys.stderr)
 js = re.sub(r'</(script)', r'<\\/\1', js, flags=re.I).replace('<!--', '\\x3C!--')
-page = f'''<title>My Steps</title>
+page = f'''<title>خطوة</title>
 <meta name="theme-color" content="#f6f4ef">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
