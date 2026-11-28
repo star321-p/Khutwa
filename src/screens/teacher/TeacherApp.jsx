@@ -11,6 +11,7 @@ import Board from './Board.jsx';
 import Notes from './Notes.jsx';
 import Chat from '../Chat.jsx';
 import Settings from './Settings.jsx';
+import Insights from './Insights.jsx';
 
 export default function TeacherApp() {
   const { t, L } = useT();
@@ -42,7 +43,7 @@ export default function TeacherApp() {
   const go = (t2) => { setTab(t2); setSub(null); window.scrollTo(0, 0); };
 
   const titles = { inbox: t('inbox'), schedule: t('schedule'), simplifier: t('simplifier'), reports: t('reports'), more: t('more'),
-    students: t('students'), board: t('board'), notes: t('notes'), chat: t('chat'), settings: t('settings') };
+    students: t('students'), insights: t('insights'), board: t('board'), notes: t('notes'), chat: t('chat'), settings: t('settings') };
   const view = sub || tab;
 
   return (
@@ -50,7 +51,7 @@ export default function TeacherApp() {
       <TopBar
         title={`${sub ? '' : '👩‍🏫 '}${titles[view]}`}
         left={sub ? <button className="iconbtn" onClick={() => setSub(null)}>{document.dir === 'rtl' ? '→' : '←'}</button> : null}
-        right={<><LangToggle /><button className="iconbtn" onClick={actions.logout} title={t('logout')}>🚪</button></>}
+        right={<><LangToggle /><button className="btn" style={{ minHeight: 44, padding: '6px 12px' }} onClick={actions.logout}>🚪 {t('logout')}</button></>}
       />
       <main className="content">
         {view === 'inbox' && <Inbox />}
@@ -62,8 +63,10 @@ export default function TeacherApp() {
         {view === 'notes' && <Notes {...common} />}
         {view === 'chat' && <Chat {...common} me="teacher" />}
         {view === 'settings' && <Settings />}
+        {view === 'insights' && <Insights {...common} />}
         {view === 'more' && (
           <div className="more-grid">
+            <button onClick={() => setSub('insights')}><span className="ic">📊</span>{t('insights')}</button>
             <button onClick={() => setSub('students')}><span className="ic">🧒</span>{t('students')}</button>
             <button onClick={() => setSub('board')}><span className="ic">🧩</span>{t('board')}</button>
             <button onClick={() => setSub('notes')}><span className="ic">📝</span>{t('notes')} / {t('photos')}</button>

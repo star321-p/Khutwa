@@ -22,10 +22,7 @@ export default function Chat({ studentId, setStudentId, me }) {
 
   return (
     <>
-      {me === 'teacher' && <StudentChips students={students.filter((s) => s.parentId)} value={studentId} onChange={setStudentId} />}
-      {me === 'teacher' && !students.find((s) => s.id === studentId)?.parentId && (
-        <div className="info-box small">{lang === 'ar' ? 'لا يوجد حساب ولي أمر مرتبط بهذا الطالب في نسخة العرض.' : 'No parent account is linked to this student in the demo.'}</div>
-      )}
+      {me === 'teacher' && <StudentChips students={students} value={studentId} onChange={setStudentId} />}
       <div className="chat" style={{ paddingBottom: 70 }}>
         {msgs.length === 0 && <div className="empty">{t('noMessages')}</div>}
         {msgs.map((m) => (

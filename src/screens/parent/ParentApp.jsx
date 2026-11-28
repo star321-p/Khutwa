@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { useStore, useT, actions } from '../../store.js';
-import { TopBar, LangToggle, Avatar, Sym, fmtDate } from '../../components.jsx';
+import { useStore, useT, actions, uid } from '../../store.js';
+import { WEEKDAYS, defaultScheduleItems } from '../../data/seed.js';
+import { TopBar, LangToggle, Avatar, Sym, fmtDate, ConfirmButton } from '../../components.jsx';
+import { ActivityPicker } from '../teacher/Schedule.jsx';
 import ReportView from '../ReportView.jsx';
 import Chat from '../Chat.jsx';
 
 export default function ParentApp() {
   const { t, L } = useT();
-  const parent = useStore((s) => s.parents[0]);
-  const student = useStore((s) => s.students.find((x) => x.id === parent?.studentId));
-  const reports = useStore((s) => s.reports.filter((r) => r.studentId === parent?.studentId && r.status === 'approved').sort((a, b) => (a.date < b.date ? 1 : -1)));
+  const studentId = useStore((s) => s.session.studentId);
+  const student = useStore((s) => s.students.find((x) => x.id === studentId));
+  const reports = useStore((s) => s.reports.filter((r) => r.studentId === studentId && r.status === 'approved').sort((a, b) => (a.date < b.date ? 1 : -1)));
   const unseen = reports.filter((r) => !r.parentSeen).length;
-  const unreadMsgs = useStore((s) => s.messages.filter((m) => m.studentId === parent?.studentId && m.from === 'teacher' && !m.read).length);
+  const unreadMsgs = useStore((s) => s.messages.filter((m) => m.studentId === studentId && m.from === 'teacher' && !m.read).length);
   const [tab, setTab] = useState('reports');
 
   if (!student) return <div className="empty"><button className="btn" onClick={actions.logout}>{t('logout')}</button></div>;
@@ -19,16 +21,16 @@ export default function ParentApp() {
     <div className="app">
       <TopBar
         title={<span className="row"><Avatar student={student} />{L(student.name)}</span>}
-        right={<><LangToggle /><button className="iconbtn" onClick={actions.logout} title={t('logout')}>🚪</button></>}
+        right={<><LangToggle /><button className="btn" style={{ minHeight: 44 }} onClick={actions.logout}>🚪 {t('logout')}</button></>}
       />
       <main className="content">
         {tab === 'reports' && <ParentReports reports={reports} />}
-        {tab === 'day' && <ParentSchedule studentId={student.id} />}
+        {tab === 'program' && <WeeklyProgram studentId={student.id} />}
         {tab === 'chat' && <Chat studentId={student.id} me="parent" />}
       </main>
       <nav className="bottomnav">
         <div className="bottomnav-inner">
-          {[['reports', '📋', t('dailyReports'), unseen], ['day', '🗓️', t('todaySchedule')], ['chat', '💌', t('messageTeacher'), unreadMsgs]].map(([k, ic, label, b]) => (
+          {[['reports', '📋', t('dailyReports'), unseen], ['program', '🗓️', t('weeklyProgram')], ['chat', '💌', t('messageTeacher'), unreadMsgs]].map(([k, ic, label, b]) => (
             <button key={k} className={`navbtn ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
               <span className="ic">{ic}</span>{label}{b > 0 && <span className="badge">{b}</span>}
             </button>
@@ -62,23 +64,86 @@ function ParentReports({ reports }) {
   );
 }
 
-function ParentSchedule({ studentId }) {
-  const { t, L } = useT();
-  const allowed = useStore((s) => s.settings.parentCanSeeSchedule);
-  const items = useStore((s) => s.schedules[studentId]?.items || []);
-  if (!allowed) return <div className="empty"><div className="ic">🔒</div>{t('scheduleHidden')}</div>;
-  const curIdx = items.findIndex((i) => i.status !== 'done');
+/** Parents set the child's program for each day of the week. */
+function WeeklyProgram({ studentId }) {
+  const { t, L, lang } = useT();
+  const todayWd = new Date().getDay();
+  const [day, setDay] = useState(todayWd);
+  const [adding, setAdding] = useState(false);
+  const weekly = useStore((s) => s.weekly?.[studentId] || {});
+  const todayItems = useStore((s) => s.schedules[studentId]?.items || []);
+  const items = weekly[day] || [];
+  const save = (next) => actions.setWeekly(studentId, day, next);
+  const move = (i, d) => {
+    const j = i + d;
+    if (j < 0 || j >= items.length) return;
+    const n = [...items];
+    [n[i], n[j]] = [n[j], n[i]];
+    save(n);
+  };
+  const curIdx = todayItems.findIndex((i) => i.status !== 'done');
+  const cur = todayItems[curIdx];
+  const fresh = (list) => list.map((it) => ({ ...it, uid: uid(), status: 'todo', needHelp: false, changedFrom: undefined }));
+
   return (
     <>
-      <div className="progress">{items.map((it, i) => <span key={it.uid} className={it.status === 'done' ? 'done' : i === curIdx ? 'cur' : ''} />)}</div>
+      <div className="card">
+        <div className="section-title" style={{ marginTop: 0 }}>📍 {t('todayProgress')}</div>
+        <div className="progress">{todayItems.map((it, i) => <span key={it.uid} className={it.status === 'done' ? 'done' : i === curIdx ? 'cur' : ''} />)}</div>
+        {cur ? (
+          <div className="row"><Sym item={cur} style={{ width: 48, height: 48, fontSize: 40 }} />
+            <div><div className="small muted">{t('now')}</div><b style={{ fontSize: 18 }}>{L(cur.label)}</b></div></div>
+        ) : <b>🌟 {t('allDone')}</b>}
+      </div>
+
+      <div className="section-title">🗓️ {t('weeklyProgram')}</div>
+      <div className="info-box small">{t('programHint')}</div>
+      <div className="day-chips">
+        {WEEKDAYS.map((w, d) => (
+          <button key={d} className={day === d ? 'on' : ''} onClick={() => setDay(d)}>
+            {w[lang]}
+            <span className="n">{(weekly[d] || []).length || '—'}</span>
+            {d === todayWd && <span className="today-dot" title={t('today')} />}
+          </button>
+        ))}
+      </div>
+
+      {items.length === 0 && (
+        <div className="card center">
+          <div className="muted" style={{ marginBottom: 10 }}>{t('emptyDay')}</div>
+          <button className="btn" onClick={() => save(fresh(defaultScheduleItems()))}>🏫 {lang === 'ar' ? 'ابدأ بيوم مدرسي نموذجي' : 'Start from a typical school day'}</button>
+        </div>
+      )}
+
       {items.map((it, i) => (
-        <div key={it.uid} className={`tl-item ${it.status === 'done' ? 'done' : ''} ${i === curIdx ? 'cur' : ''}`}>
+        <div key={it.uid} className="sched-row">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <button className="iconbtn sm" onClick={() => move(i, -1)} disabled={i === 0}>▲</button>
+            <button className="iconbtn sm" onClick={() => move(i, 1)} disabled={i === items.length - 1}>▼</button>
+          </div>
           <Sym item={it} />
-          <div className="nm">{L(it.label)}{it.time && <div className="small muted" style={{ direction: 'ltr', textAlign: 'start' }}>{it.time}</div>}</div>
-          {it.changedFrom && <span className="pill warn">🔔 {L(it.changedFrom.label)}</span>}
-          <div className="tl-check">{it.status === 'done' ? '✓' : i === curIdx ? '⭐' : ''}</div>
+          <div className="grow">
+            <div className="nm">{L(it.label)}</div>
+            <input className="input time" style={{ marginTop: 4 }} value={it.time || ''} placeholder="--:--"
+              onChange={(e) => save(items.map((x) => (x.uid === it.uid ? { ...x, time: e.target.value } : x)))} />
+          </div>
+          <button className="iconbtn sm" onClick={() => save(items.filter((x) => x.uid !== it.uid))}>🗑️</button>
         </div>
       ))}
+
+      <button className="btn primary block" onClick={() => setAdding(true)}>＋ {t('addActivity')}</button>
+      {items.length > 0 && <div style={{ height: 10 }} />}
+      {items.length > 0 && (
+        <ConfirmButton className="btn block" confirmText={t('tapAgain')}
+          onConfirm={() => [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== day).forEach((d) => actions.setWeekly(studentId, d, fresh(items)))}>
+          📋 {t('copyDayTo')}
+        </ConfirmButton>
+      )}
+
+      {adding && (
+        <ActivityPicker title={`${t('addActivity')} — ${WEEKDAYS[day][lang]}`} onClose={() => setAdding(false)}
+          onPick={(act) => { save([...items, { ...act, uid: uid(), status: 'todo', needHelp: false, time: '' }]); setAdding(false); }} />
+      )}
     </>
   );
 }

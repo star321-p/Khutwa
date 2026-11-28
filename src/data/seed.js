@@ -74,6 +74,7 @@ export const QUICK_REPLIES = [
   { emoji: '⏳', ar: 'انتظر قليلًا من فضلك', en: 'Please wait a little' },
   { emoji: '🌬️', ar: 'لنأخذ نفسًا عميقًا معًا', en: "Let's take a deep breath together" },
   { emoji: '🛋️', ar: 'يمكنك الذهاب إلى ركن الهدوء', en: 'You can go to the calm corner' },
+  { emoji: '⏳', ar: 'استراحة 5 دقائق', en: '5-minute break', timer: 5 },
   { emoji: '🎧', ar: 'خذ سماعات الأذن', en: 'Take your headphones' },
   { emoji: '💛', ar: 'أحسنت لأنك أخبرتني', en: 'Well done for telling me' },
   { emoji: '❌', ar: 'ليس الآن', en: 'Not now' },
@@ -100,7 +101,41 @@ export const ICON_PICKER = [
 ];
 
 export const DEMO_STUDENTS = [
-  { id: 's1', name: { ar: 'أحمد', en: 'Ahmed' }, gender: 'm', avatar: '🦁', level: 2, style: 'one', showPictures: true, lang: 'ar' },
-  { id: 's2', name: { ar: 'ليان', en: 'Layan' }, gender: 'f', avatar: '🦋', level: 1, style: 'one', showPictures: true, lang: 'ar' },
-  { id: 's3', name: { ar: 'يوسف', en: 'Yousef' }, gender: 'm', avatar: '🚀', level: 3, style: 'list', showPictures: true, lang: 'en' },
+  { id: 's1', name: { ar: 'أحمد', en: 'Ahmed' }, gender: 'm', avatar: '🦁', color: 'blue', level: 2, style: 'one', showPictures: true, lang: 'ar' },
+  { id: 's2', name: { ar: 'ليان', en: 'Layan' }, gender: 'f', avatar: '🦋', color: 'purple', level: 1, style: 'one', showPictures: true, lang: 'ar' },
+  { id: 's3', name: { ar: 'يوسف', en: 'Yousef' }, gender: 'm', avatar: '🚀', color: 'orange', level: 3, style: 'list', showPictures: true, lang: 'en' },
 ];
+
+// Favorite colors a student can pick; the student screens switch to this theme.
+export const COLORS = [
+  { id: 'teal', hex: '#3f8f86', ar: 'أخضر مزرق', en: 'Teal' },
+  { id: 'blue', hex: '#3d7cc9', ar: 'أزرق', en: 'Blue' },
+  { id: 'purple', hex: '#8063c4', ar: 'بنفسجي', en: 'Purple' },
+  { id: 'pink', hex: '#cf5f97', ar: 'وردي', en: 'Pink' },
+  { id: 'red', hex: '#cc5a4f', ar: 'أحمر', en: 'Red' },
+  { id: 'orange', hex: '#d97f2e', ar: 'برتقالي', en: 'Orange' },
+  { id: 'yellow', hex: '#c9a227', ar: 'أصفر', en: 'Yellow' },
+  { id: 'green', hex: '#4f9a4f', ar: 'أخضر', en: 'Green' },
+];
+export const colorHex = (id) => (COLORS.find((c) => c.id === id) || COLORS[0]).hex;
+
+export const WEEKDAYS = [
+  { ar: 'الأحد', en: 'Sun' }, { ar: 'الاثنين', en: 'Mon' }, { ar: 'الثلاثاء', en: 'Tue' }, { ar: 'الأربعاء', en: 'Wed' },
+  { ar: 'الخميس', en: 'Thu' }, { ar: 'الجمعة', en: 'Fri' }, { ar: 'السبت', en: 'Sat' },
+];
+
+// A plausible weekly program (as a parent would enter it), one list per weekday 0=Sun..6=Sat.
+const WEEK_PLAN = [
+  ['arrive', 'greet', 'circle', 'arabic', 'math', 'breaktime', 'snack', 'pe', 'art', 'home'],
+  ['arrive', 'greet', 'circle', 'english', 'math', 'breaktime', 'snack', 'music', 'story', 'home'],
+  ['arrive', 'greet', 'circle', 'arabic', 'science', 'breaktime', 'snack', 'garden', 'art', 'home'],
+  ['arrive', 'greet', 'assembly', 'math', 'computer', 'breaktime', 'snack', 'pe', 'sensoryroom', 'home'],
+  ['arrive', 'greet', 'circle', 'arabic', 'english', 'breaktime', 'snack', 'music', 'story', 'home'],
+  ['arrive', 'greet', 'circle', 'story', 'art', 'breaktime', 'snack', 'garden', 'music', 'home'],
+  ['arrive', 'greet', 'circle', 'arabic', 'math', 'breaktime', 'snack', 'pe', 'art', 'home'],
+];
+export const weekPlanItems = (weekday) =>
+  WEEK_PLAN[weekday].map((id, i) => {
+    const act = ACTIVITY_LIBRARY.find((x) => x.id === id);
+    return { ...act, uid: `w${weekday}-${id}-${i}`, time: times[i], status: 'todo', needHelp: false };
+  });

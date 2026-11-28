@@ -40,6 +40,7 @@ export default function Inbox() {
               <div className="who">
                 <Avatar student={s} /> {L(s?.name)}
                 <span className="muted small" style={{ fontWeight: 500 }}>• {fmtTime(r.ts, lang)}</span>
+                {r.checkin && <span className="pill primary">☀️ {t('checkin')}</span>}
                 {r.status === 'new' && <span className="pill warn">{t('new')}</span>}
               </div>
               <div className="msg">{cardLabel(r.card.label, lang, s)}</div>
@@ -69,7 +70,7 @@ function ReplyModal({ req, onClose }) {
 
   const send = () => {
     const q = picked != null ? QUICK_REPLIES[picked] : null;
-    const reply = q && !text ? { emoji: q.emoji, text: { ar: q.ar, en: q.en } } : { emoji, text: text.trim() };
+    const reply = q && !text ? { emoji: q.emoji, text: { ar: q.ar, en: q.en }, ...(q.timer ? { timer: q.timer } : {}) } : { emoji, text: text.trim() };
     if (!reply.text) return;
     actions.replyRequest(req.id, reply);
     onClose();

@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { useT, actions } from './store.js';
-import { ICON_PICKER } from './data/seed.js';
+import { ICON_PICKER, colorHex } from './data/seed.js';
 
 /** Renders a picture symbol: uploaded photo if present, otherwise emoji. */
 export function Sym({ item, className = '', style }) {
@@ -15,6 +15,20 @@ export function Sym({ item, className = '', style }) {
 export function Avatar({ student, className = '' }) {
   if (!student) return null;
   return <span className={`avatar ${className}`}>{student.photo ? <img src={student.photo} alt="" /> : student.avatar}</span>;
+}
+
+/** Switch the app accent to a student's favorite color while mounted. */
+export function useTheme(colorId) {
+  useEffect(() => {
+    if (!colorId) return;
+    const root = document.documentElement.style;
+    const hex = colorHex(colorId);
+    root.setProperty('--primary', hex);
+    root.setProperty('--primary-soft', `color-mix(in srgb, ${hex} 16%, white)`);
+    root.setProperty('--bg', `color-mix(in srgb, ${hex} 5%, #f7f6f2)`);
+    root.setProperty('--accent', `color-mix(in srgb, ${hex} 55%, #e6a85c)`);
+    return () => ['--primary', '--primary-soft', '--bg', '--accent'].forEach((k) => root.removeProperty(k));
+  }, [colorId]);
 }
 
 /** Picks the label variant for a student (Arabic feminine forms when relevant). */

@@ -7,6 +7,7 @@ export default function Schedule({ studentId, setStudentId }) {
   const { t, L, lang } = useT();
   const students = useStore((s) => s.students);
   const items = useStore((s) => s.schedules[studentId]?.items || []);
+  const fromParents = useStore((s) => (s.weekly?.[studentId]?.[new Date().getDay()] || []).length > 0);
   const [adding, setAdding] = useState(false);
   const [changing, setChanging] = useState(null);
   const [flash, setFlash] = useState('');
@@ -24,6 +25,7 @@ export default function Schedule({ studentId, setStudentId }) {
   return (
     <>
       <StudentChips students={students} value={studentId} onChange={setStudentId} />
+      {fromParents && <div className="pill ok" style={{ marginBottom: 8 }}>👨‍👩‍👧 {t('setByParents')}</div>}
       <div className="info-box small">
         {lang === 'ar'
           ? '✓ = أنهى النشاط • 🤝 = احتاج مساعدة • 🔁 = تغيير النشاط (يظهر للطالب إشعار مصوّر مسبقًا)'

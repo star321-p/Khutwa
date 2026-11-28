@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useStore, useT, actions } from '../../store.js';
+import { useEffect, useRef, useState } from 'react';
+import { useStore, useT, actions, todayStr } from '../../store.js';
 import { CATEGORIES } from '../../data/seed.js';
-import { Sym, Avatar, Modal, cardLabel, useHold } from '../../components.jsx';
+import { Sym, Avatar, Modal, cardLabel, useHold, useTheme } from '../../components.jsx';
 import { speak, vibrate } from '../../tts.js';
 
 export default function StudentApp({ studentId }) {
@@ -11,8 +11,17 @@ export default function StudentApp({ studentId }) {
   const pendingChange = useStore((s) => s.changes.find((c) => c.studentId === studentId && !c.seen));
   const pendingReply = useStore((s) => s.requests.find((r) => r.studentId === studentId && r.reply && !r.replySeen));
   const instr = useStore((s) => [...s.instructions].reverse().find((i) => i.studentId === studentId && i.active));
+  const needsCheckin = useStore((s) => !s.requests.some((r) => r.studentId === studentId && r.checkin && todayStr(new Date(r.ts)) === todayStr()));
+  const stars = useStore((s) => {
+    const today = todayStr();
+    const acts = (s.schedules[studentId]?.items || []).filter((i) => i.status === 'done').length;
+    const steps = s.instructions.filter((i) => i.studentId === studentId && todayStr(new Date(i.ts)) === today).reduce((n, i) => n + i.steps.filter((x) => x.done).length, 0);
+    return acts + steps;
+  });
   const [tab, setTab] = useState('talk');
+  const [timerMin, setTimerMin] = useState(null);
   const exit = useHold(() => actions.logout());
+  useTheme(student?.color);
 
   // Student screens use the student's own language
   useEffect(() => {
@@ -32,15 +41,20 @@ export default function StudentApp({ studentId }) {
     <div className="app student">
       <header className="topbar">
         <div className="s-hello"><Avatar student={student} /><b>{name}</b></div>
-        <button className={`exitbtn ${exit.holding ? 'holding' : ''}`} {...exit.handlers} aria-label={t('holdToExit')} title={t('holdToExit')}>
-          <span className="fill" /><span>🔒</span>
-        </button>
+        <span className="stars" title={t('myStars')}>⭐ {stars}</span>
+        <div className="logout-hold">
+          <button className={`exitbtn ${exit.holding ? 'holding' : ''}`} {...exit.handlers} aria-label={t('holdToExit')} title={t('holdToExit')}>
+            <span className="fill" /><span>🔒</span>
+          </button>
+          {t('holdToExit')}
+        </div>
       </header>
 
       <main className="content" style={{ paddingBottom: 130 }}>
         {tab === 'talk' && <Talk student={student} say={say} />}
         {tab === 'day' && <MyDay student={student} say={say} />}
         {tab === 'steps' && <MySteps student={student} instr={instr} say={say} />}
+        {tab === 'calm' && <Calm say={say} autoMin={timerMin} onAutoUsed={() => setTimerMin(null)} />}
       </main>
 
       <nav className="s-tabs">
@@ -50,12 +64,15 @@ export default function StudentApp({ studentId }) {
           <span className="ic">👣</span>{t('mySteps')}
           {stepsLeft > 0 && <span className="badge">{stepsLeft}</span>}
         </button>
+        <button className={`s-tab ${tab === 'calm' ? 'active' : ''}`} onClick={() => setTab('calm')}><span className="ic">🌿</span>{t('calm')}</button>
       </nav>
 
-      {pendingChange ? (
+      {needsCheckin ? (
+        <CheckIn student={student} say={say} />
+      ) : pendingChange ? (
         <ChangeNotice change={pendingChange} student={student} say={say} onOk={() => { actions.ackChange(pendingChange.id); setTab('day'); }} />
       ) : pendingReply ? (
-        <ReplyNotice req={pendingReply} say={say} />
+        <ReplyNotice req={pendingReply} say={say} onTimer={(m) => { actions.ackReply(pendingReply.id); setTimerMin(m); setTab('calm'); }} />
       ) : null}
     </div>
   );
@@ -109,7 +126,7 @@ function SentConfirm({ card, student, onClose }) {
   );
 }
 
-function ReplyNotice({ req, say }) {
+function ReplyNotice({ req, say, onTimer }) {
   const { t, L } = useT();
   const text = L(req.reply.text);
   useEffect(() => { say(text); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,7 +137,11 @@ function ReplyNotice({ req, say }) {
         <Sym item={{ emoji: req.reply.emoji }} />
         <div className="label">{text}</div>
         <div style={{ height: 20 }} />
-        <button className="btn primary lg block" onClick={() => actions.ackReply(req.id)}>{t('ok')} 👍</button>
+        {req.reply.timer ? (
+          <button className="btn primary lg block" onClick={() => onTimer(req.reply.timer)}>⏳ {t('startTimer')} ({req.reply.timer} {t('minutes')})</button>
+        ) : (
+          <button className="btn primary lg block" onClick={() => actions.ackReply(req.id)}>{t('ok')} 👍</button>
+        )}
       </div>
     </Modal>
   );
@@ -251,6 +272,102 @@ function MySteps({ student, instr, say }) {
       <button className="btn ok lg block" style={{ minHeight: 76, fontSize: 26 }} onClick={() => { vibrate(40); actions.completeStep(instr.id, curIdx); }}>
         {t('done')} ✓
       </button>
+    </>
+  );
+}
+
+const CHECKIN_IDS = ['happy', 'calm', 'sad', 'anxious', 'angry', 'tired'];
+function CheckIn({ student, say }) {
+  const { t, lang } = useT();
+  const cards = useStore((s) => s.cards);
+  const name = cardLabel(student.name, lang);
+  useEffect(() => { say(`${t('goodMorning')} ${name}. ${t('howDoYouFeel')}`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Modal>
+      <div className="center">
+        <Avatar student={student} className="huge" />
+        <div style={{ fontSize: 26, fontWeight: 800, marginTop: 10 }}>{t('goodMorning')} {name}! ☀️</div>
+        <div style={{ fontSize: 22, fontWeight: 700 }}>{t('howDoYouFeel')}</div>
+        <div className="checkin-grid">
+          {CHECKIN_IDS.map((id) => cards[id]).filter(Boolean).map((c) => (
+            <button key={c.id} onClick={() => { vibrate(30); say(cardLabel(c.label, lang, student)); actions.checkin(student.id, c); }}>
+              <Sym item={c} />{cardLabel(c.label, lang, student)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* Calm corner: guided breathing (4s in, 4s hold, 4s out) + visual countdown timer. */
+function Calm({ say, autoMin, onAutoUsed }) {
+  const { t } = useT();
+  const [phase, setPhase] = useState(null); // in | hold | out
+  const [mins, setMins] = useState(3);
+  const [endAt, setEndAt] = useState(null);
+  const [now, setNow] = useState(Date.now());
+  const totalRef = useRef(0);
+
+  useEffect(() => {
+    if (!phase) return;
+    const next = { in: 'hold', hold: 'out', out: 'in' }[phase];
+    say(t({ in: 'breatheIn', hold: 'hold', out: 'breatheOut' }[phase]));
+    const id = setTimeout(() => setPhase(next), 4000);
+    return () => clearTimeout(id);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startTimer = (m) => { totalRef.current = m * 60000; setEndAt(Date.now() + m * 60000); setNow(Date.now()); };
+  useEffect(() => { if (autoMin) { setMins(autoMin); startTimer(autoMin); onAutoUsed(); } }, [autoMin]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!endAt) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [endAt]);
+  const left = endAt ? Math.max(0, endAt - now) : 0;
+  const done = endAt && left === 0;
+  useEffect(() => { if (done) { say(t('timeIsUp')); vibrate(300); } }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // pie that shrinks as time passes
+  const frac = endAt ? left / totalRef.current : 1;
+  const a = frac * 2 * Math.PI;
+  const r = 100, cx = 110, cy = 110;
+  const x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
+  const pie = frac >= 0.9999 ? null : `M${cx},${cy} L${cx},${cy - r} A${r},${r} 0 ${a > Math.PI ? 1 : 0} 1 ${x},${y} Z`;
+  const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
+
+  return (
+    <>
+      <div className="card">
+        <div className="cat-title">🌬️ {t('breathe')}</div>
+        <div className="breath-wrap">
+          <div className={`breath ${phase || ''}`}>
+            <div className="ring" />
+            <div className="lbl">{phase ? t({ in: 'breatheIn', hold: 'hold', out: 'breatheOut' }[phase]) : '🌿'}</div>
+          </div>
+          <button className={`btn lg ${phase ? '' : 'primary'}`} style={{ minWidth: 200 }} onClick={() => setPhase(phase ? null : 'in')}>
+            {phase ? `⏹ ${t('stop')}` : `▶ ${t('start')}`}
+          </button>
+        </div>
+      </div>
+      <div className="card">
+        <div className="cat-title">⏳ {t('visualTimer')}</div>
+        <svg className="timer-face" viewBox="0 0 220 220" role="img" aria-label={`${mm}:${String(ss).padStart(2, '0')}`}>
+          <circle cx={cx} cy={cy} r={r} fill="var(--surface-2)" />
+          {pie ? <path d={pie} fill="var(--primary)" /> : <circle cx={cx} cy={cy} r={r} fill={done ? 'var(--ok)' : 'var(--primary)'} />}
+          <circle cx={cx} cy={cy} r={44} fill="var(--surface)" />
+          <text x={cx} y={cy + 9} textAnchor="middle" fontSize="26" fill="var(--ink)">{done ? '🌟' : endAt ? `${mm}:${String(ss).padStart(2, '0')}` : `${mins}:00`}</text>
+        </svg>
+        {done && <div className="center" style={{ fontSize: 24, fontWeight: 800, margin: '8px 0' }}>{t('timeIsUp')}</div>}
+        <div className="seg seg-big" style={{ margin: '14px 0' }}>
+          {[1, 3, 5, 10].map((m) => (
+            <button key={m} className={mins === m ? 'on' : ''} onClick={() => { setMins(m); setEndAt(null); }}>{m} {t('minutes')}</button>
+          ))}
+        </div>
+        <button className={`btn lg block ${endAt && !done ? '' : 'primary'}`} onClick={() => (endAt && !done ? setEndAt(null) : startTimer(mins))}>
+          {endAt && !done ? `⏹ ${t('stop')}` : `▶ ${t('start')}`}
+        </button>
+      </div>
     </>
   );
 }
