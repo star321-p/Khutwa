@@ -534,3 +534,4 @@ html.low-stim .flip.on .front { visibility: hidden; }
 .meter-bar { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 10px; transition: width .3s ease; }
 .meter-line { position: absolute; inset-block: 0; width: 3px; background: var(--ink-2); }
 .meter-line.high { background: var(--danger); width: 4px; }
+.logo-img { width: 96px; height: 96px; display: block; border-radius: 28px; box-shadow: var(--shadow); }
