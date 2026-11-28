@@ -28,6 +28,8 @@ export default function TeacherApp() {
   const newCount = requests.filter((r) => r.status === 'new').length;
   const [toast, setToast] = useState(null);
   const [sos, setSos] = useState(false);
+  const hasCameraData = useStore((s) => s.requests.some((r) => r.sensor) || s.students.some((st) => st.movementConsent) || !!s.meta.settings.movementCheck);
+  useEffect(() => { if (hasCameraData) actions.removeCameraData(); }, [hasCameraData]);
   const me = useStore((s) => s.accounts[s.session.accountId]);
   const seen = useRef(new Set(requests.map((r) => r.id)));
 

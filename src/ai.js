@@ -1,5 +1,5 @@
 // AI helpers (Claude via the page's `sample` capability) with offline fallbacks.
-import { cap } from './cap.js';
+import { sampler } from './cap.js';
 import { simplify, iconFor } from './simplifier.js';
 import { getState } from './store.js';
 import { strategyStats, pickStrategy, DISTRESS, STRATEGIES, STRATEGY_META, stuckSteps, teacherExamples } from './learn.js';
@@ -18,7 +18,7 @@ const FALLBACK = {
   angry: ['🌬️', 'لنهدأ معًا الآن.', "Let's calm down together now.", [S('✋', 'توقف واجلس في مكانك.', 'Stop and sit in your place.'), S('🌬️', 'تنفّس ببطء 5 مرات.', 'Breathe slowly 5 times.'), S('✊', 'اضغط يديك ثم أرخهما.', 'Squeeze your hands, then relax them.')], 'breathe'],
   scared: ['🤝', 'أنت في أمان هنا.', 'You are safe here.', [S('🪑', 'ابقَ في مكانك.', 'Stay where you are.'), S('🌬️', 'تنفّس ببطء معي.', 'Breathe slowly with me.'), S('🙋', 'ارفع يدك، المعلمة ستأتي.', 'Raise your hand, the teacher will come.')], 'breathe'],
   anxious: ['🌿', 'لنهدأ خطوة خطوة.', "Let's calm down step by step.", [S('🌬️', 'شهيق 4 ثوانٍ، زفير 4 ثوانٍ.', 'Breathe in 4 seconds, out 4 seconds.'), S('👀', 'انظر إلى جدولك لتعرف ما التالي.', 'Look at your schedule to see what is next.'), S('🎧', 'استخدم سماعاتك إذا أردت.', 'Use your headphones if you want.')], 'breathe'],
-  confused: ['🙋', 'لا بأس، لنحاول معًا.', "It's okay, let's try together.", [S('👣', 'افتح "مهمتي" وانظر للخطوة الأولى.', 'Open "My task" and look at step 1.'), S('🙋', 'ارفع يدك لتشرح لك المعلمة.', 'Raise your hand so the teacher can explain.')], 'raise_hand'],
+  confused: ['🙋', 'لا بأس، لنحاول معًا.', "It's okay, let's try together.", [S('📝', 'افتح "مهمتي" وانظر للخطوة الأولى.', 'Open "My task" and look at step 1.'), S('🙋', 'ارفع يدك لتشرح لك المعلمة.', 'Raise your hand so the teacher can explain.')], 'raise_hand'],
   dontunderstand: ['🙋', 'لا بأس، اسأل مرة أخرى.', "It's okay, ask again.", [S('🙋', 'ارفع يدك.', 'Raise your hand.'), S('👂', 'استمع للمعلمة وهي تشرح.', 'Listen to the teacher explain.')], 'raise_hand'],
   tired: ['🛋️', 'خذ استراحة قصيرة.', 'Take a short break.', [S('🪑', 'اجلس مرتاحًا.', 'Sit comfortably.'), S('💧', 'اشرب قليلًا من الماء.', 'Drink some water.'), S('⏳', 'ارتح 5 دقائق ثم نكمل.', 'Rest 5 minutes, then we continue.')], 'break'],
   break: ['⏸️', 'حسنًا، استراحة 5 دقائق.', 'Okay, a 5-minute break.', [S('🛋️', 'اذهب إلى ركن الهدوء.', 'Go to the calm corner.'), S('⏳', 'شغّل المؤقت وانتظر حتى ينتهي.', 'Start the timer and wait until it ends.'), S('✏️', 'ثم ارجع إلى نشاطك.', 'Then go back to your activity.')], 'break'],
@@ -61,7 +61,7 @@ function learnedChoice(card, student, defaultAction) {
 
 /** Answers instead of the teacher: what to do now, in tiny steps. Always resolves (AI or fallback). */
 export async function aiReply({ card, student, lang }) {
-  const sample = await cap('sample');
+  const sample = await sampler();
   const base = fallbackReply(card);
   const learned = learnedChoice(card, student, base.action);
   if (!sample?.json) {
@@ -87,7 +87,7 @@ The student just tapped this picture card: "${label}" (category: ${card.category
 ${profile}
 ${learnedNote}
 Tell the student exactly what to do right now. Write in ${LANG_NAME[lang]}:
-- "text": one short calm sentence (max ${MAX_WORDS[level]} words) that names the feeling or need and gives the plan.
+- "text": one short calm sentence (max ${MAX_WORDS[level] + 4} words) that FIRST encourages the student for expressing themselves (positive or negative), then names the feeling or need and gives the plan. For pleasant feelings, praise them and encourage them to keep going.
 - "steps": 1 to 3 tiny concrete actions, each max ${MAX_WORDS[level]} words, each with one emoji. Use what helps this child when known.
 - "action": one in-app helper to offer: "breathe" (guided breathing), "break" (5-minute break timer), "quiet" (3 minutes in the calm corner), "raise_hand" (when an adult must act, e.g. bathroom, help), or "none".
 Rules: literal words (no idioms or metaphors); warm; no questions; do NOT say "your message was received" or "I told your teacher"; never promise things only adults decide (going home now, food now) — give a waiting plan instead; no medical advice; safe actions only (no leaving the room alone).
@@ -120,7 +120,7 @@ Return only JSON: {"emoji":"…","text":"…","steps":[{"emoji":"…","text":"�
  * @returns {Promise<{steps:{text:string,emoji:string}[], by:'ai'|'rules'}>}
  */
 export async function aiSimplify({ text, level = 2, lang = 'ar', style = 'pictures', names = [], useAi = true, studentIds = [] }) {
-  const sample = useAi ? await cap('sample') : null;
+  const sample = useAi ? await sampler() : null;
   const state = getState();
   const examples = teacherExamples(state, { lang, level });
   const stuck = [...new Set(studentIds.flatMap((id) => stuckSteps(state, id)))].slice(0, 5);
@@ -162,7 +162,7 @@ Return only JSON: {"steps":[{"text":"...","emoji":"..."}]}`;
  * @returns {Promise<{items:{name:string,text:string}[], suggestion:string}|null>}
  */
 export async function aiBriefing({ facts, lang }) {
-  const sample = await cap('sample');
+  const sample = await sampler();
   if (!sample?.json || !facts.length) return null;
   const prompt = `You help a special-education teacher start her day. Below are observed patterns from the last 7 days (counts from a communication app; not diagnoses).
 ${facts.map((f) => `Student ${f.name}: ${f.items.map((i) => `${i.text} (${i.evidence})`).join('; ')}${f.suggestion ? ` | rule suggestion: ${f.suggestion}` : ''}`).join('\n')}
@@ -173,4 +173,64 @@ Return only JSON: {"items":[{"name":"...","text":"..."}],"suggestion":"..."}`;
     if (r && Array.isArray(r.items)) return { items: r.items.filter((x) => x?.text).slice(0, 3), suggestion: typeof r.suggestion === 'string' ? r.suggestion : '' };
   } catch (e) { /* fall back */ }
   return null;
+}
+
+
+/* ---------- AI encouragement ----------
+ * A short, specific, warm message written by the AI for this exact moment: finishing an activity,
+ * finishing a task, expressing a feeling, the morning check-in, or answering "did it help?".
+ * Avoids repeating the last messages. Pre-written lines are used ONLY when no AI is available
+ * (e.g. the Android app offline).
+ */
+const RECENT_KEY = (id) => `khutwa-enc-${id}`;
+function recentMessages(id) {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY(id)) || '[]'); } catch (e) { return []; }
+}
+function remember(id, text) {
+  try { localStorage.setItem(RECENT_KEY(id), JSON.stringify([...recentMessages(id), text].slice(-6))); } catch (e) { /* ignore */ }
+}
+
+function fallbackEncourage(event, lang, f) {
+  const ar = lang === 'ar';
+  const T = (m, fem, en) => (ar ? (f ? fem : m) : en);
+  switch (event.type) {
+    case 'activity': return { emoji: '🌟', text: T(`أحسنت! أنهيت ${event.label}.`, `أحسنتِ! أنهيتِ ${event.label}.`, `Well done! You finished ${event.label}.`) };
+    case 'task': return { emoji: '🏆', text: T('رائع! أنهيت كل خطوات المهمة.', 'رائع! أنهيتِ كل خطوات المهمة.', 'Great! You finished every step of the task.') };
+    case 'checkin': return { emoji: '💛', text: T('شكرًا لأنك أخبرتنا كيف تشعر.', 'شكرًا لأنكِ أخبرتِنا كيف تشعرين.', 'Thank you for telling us how you feel.') };
+    case 'feedback': return { emoji: '👍', text: T('شكرًا! هذا يساعدنا لنعرف ما يناسبك.', 'شكرًا! هذا يساعدنا لنعرف ما يناسبكِ.', 'Thank you! This helps us learn what suits you.') };
+    default: return { emoji: '💛', text: T('أحسنت!', 'أحسنتِ!', 'Well done!') };
+  }
+}
+
+/** @returns {Promise<{emoji:string, text:string, by:'ai'|'auto'}>} */
+export async function aiEncourage({ student, lang, event }) {
+  const f = student?.gender === 'f' && lang === 'ar';
+  const sample = await sampler();
+  if (!sample?.json) return { ...fallbackEncourage(event, lang, f), by: 'auto' };
+  const level = student?.level || 2;
+  const name = student?.name?.[lang] || student?.name?.ar || '';
+  const likes = student?.info?.likes ? `Things this child likes (you may mention one, literally): ${student.info.likes}.` : '';
+  const what = {
+    activity: `The student just finished the activity "${event.label}" on their visual schedule (${event.done} of ${event.total} done today).${event.next ? ` Next activity: "${event.next}".` : ' That was the last activity of the day.'}`,
+    task: `The student just finished all ${event.total} steps of a task from the teacher${event.label ? ` ("${event.label}")` : ''}.`,
+    checkin: `In the morning check-in the student chose the feeling "${event.label}" (${event.positive ? 'a pleasant feeling' : 'a difficult feeling'}).`,
+    feedback: `The student answered whether a calming strategy ("${event.label}") helped: ${event.value === 'up' ? 'yes, it helped' : 'no, it did not help'}.`,
+  }[event.type] || 'The student did something positive.';
+  const prompt = `You write ONE short encouraging message to a student on the autism spectrum (age 6-14), shown silently on screen.
+${what}
+${likes}
+Write in ${LANG_NAME[lang]}, max ${MAX_WORDS[level] + 4} words. Use the student's first name "${name}" at most once.
+Rules: specific to what just happened; warm and calm, not over-excited; literal words (no idioms, sarcasm or metaphors); no questions; ${event.type === 'checkin' && !event.positive ? 'acknowledge the feeling kindly and praise them for sharing it; do not tell them to feel differently;' : ''} ${event.type === 'feedback' && event.value === 'down' ? 'thank them for being honest and say we will try something else next time;' : ''} never mention grades, punishments or comparisons with other children.
+${f ? 'Address the student in the feminine form.' : ''}
+Do not repeat or closely copy these recent messages: ${JSON.stringify(recentMessages(student?.id || 'x'))}
+Return only JSON: {"emoji":"<one emoji>","text":"<message>"}`;
+  try {
+    const r = await sample.json(prompt, { modelTier: 'quick', cache: false });
+    if (r && typeof r.text === 'string' && r.text.trim()) {
+      const text = r.text.trim().slice(0, 160);
+      remember(student?.id || 'x', text);
+      return { emoji: typeof r.emoji === 'string' && r.emoji ? [...r.emoji][0] : '🌟', text, by: 'ai' };
+    }
+  } catch (e) { /* fall back */ }
+  return { ...fallbackEncourage(event, lang, f), by: 'auto' };
 }
