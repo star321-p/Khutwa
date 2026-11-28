@@ -11,7 +11,8 @@ const SHARE = 0.7;             // 70% of that window must be well above usual
 const COOLDOWN = 10 * 60 * 1000;
 
 export class MovementMonitor {
-  constructor() {
+  constructor(opts = {}) {
+    this.cooldown = opts.cooldown ?? COOLDOWN;
     this.stream = null; this.video = null; this.timer = null;
     this.prev = null; this.baseline = null; this.samples = []; this.n = 0; this.lastTrigger = 0;
     this.canvas = document.createElement('canvas');
@@ -60,9 +61,10 @@ export class MovementMonitor {
     const high = Math.max(this.baseline * 2.2, this.baseline + 6);
     // learn the usual level slowly, and not from the high moments themselves
     if (score < high || this.n < WARMUP) this.baseline = this.baseline * 0.97 + score * 0.03;
+    const above = this.samples.length ? this.samples.filter((v) => v > high).length / this.samples.length : 0;
+    this.cb?.onSample?.({ score, baseline: this.baseline, high, above, need: SHARE, learning: this.n < WARMUP, learnLeft: Math.max(0, Math.ceil(((WARMUP - this.n) * INTERVAL) / 1000)) });
     if (this.n < WARMUP || this.samples.length < WINDOW) return;
-    const above = this.samples.filter((v) => v > high).length / this.samples.length;
-    if (above >= SHARE && Date.now() - this.lastTrigger > COOLDOWN) {
+    if (above >= SHARE && Date.now() - this.lastTrigger > this.cooldown) {
       this.lastTrigger = Date.now();
       this.samples = [];
       this.cb?.onTrigger({ level: Math.round((score / Math.max(1, this.baseline)) * 10) / 10 });

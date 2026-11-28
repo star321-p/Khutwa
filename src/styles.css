@@ -523,3 +523,14 @@ html.low-stim .flip.on .front { visibility: hidden; }
 .move-opt .e { font-size: 38px; }
 .move-opt.fine { background: var(--surface-2); }
 .move-opt:active { border-color: var(--primary); }
+.cam-on.off { background: var(--surface-2); color: var(--ink-2); border-color: var(--line); }
+.cam-card { border: 2px solid var(--primary-soft); }
+.cam-state { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--surface-2); margin-top: 10px; }
+.cam-state .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--line); }
+.cam-state .dot.learning { background: var(--warn); }
+.cam-state .dot.normal { background: var(--ok); }
+.cam-state .dot.high { background: var(--accent); }
+.meter-wrap { position: relative; height: 20px; border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.meter-bar { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 10px; transition: width .3s ease; }
+.meter-line { position: absolute; inset-block: 0; width: 3px; background: var(--ink-2); }
+.meter-line.high { background: var(--danger); width: 4px; }

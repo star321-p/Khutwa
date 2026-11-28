@@ -62,6 +62,7 @@ export default function StudentApp({ studentId }) {
       <header className="topbar">
         <div className="s-hello"><Avatar student={student} /><b>{name}</b></div>
         {camStatus === 'on' && <span className="cam-on" title={t('camOnHint')}>📷 <span className="hide-sm">{t('camOn')}</span></span>}
+        {(camStatus === 'unavailable' || camStatus === 'denied') && <span className="cam-on off" title={t('camOffHint')}>📷✕</span>}
         <span className="stars" title={t('myStars')}>⭐ {stars}</span>
         <div className="logout-hold">
           <button className={`exitbtn ${exit.holding ? 'holding' : ''}`} {...exit.handlers} aria-label={t('holdToExit')} title={t('holdToExit')}>
