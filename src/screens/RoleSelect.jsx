@@ -4,6 +4,7 @@ import { AVATARS, COLORS } from '../data/seed.js';
 import { Avatar, LangToggle, useTheme, Modal, ConfirmButton } from '../components.jsx';
 import { signup, login, passwordProblems, studentCodeLogin, normUser } from '../auth.js';
 import Terms from './Terms.jsx';
+import logoUrl from '../assets/logo.svg';
 
 export default function RoleSelect() {
   const { t } = useT();
@@ -22,7 +23,7 @@ export default function RoleSelect() {
 
       {!role && (
         <>
-          <div className="logo">👣</div>
+          <img className="logo-img" src={logoUrl} alt={t('appName')} width="96" height="96" />
           <h1>{t('appName')}</h1>
           <div className="muted" style={{ marginTop: -12 }}>{t('tagline')}</div>
           {idle && <div className="warn-box">{t('idleLogout')}</div>}

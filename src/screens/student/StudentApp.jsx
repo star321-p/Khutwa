@@ -191,7 +191,7 @@ const PRAISE = [
   ['👏', 'عمل رائع في {a}!', 'عمل رائع في {a}!', 'Great work on {a}!'],
   ['💛', 'أنا فخور بك! أنهيت {a}.', 'أنا فخورة بكِ! أنهيتِ {a}.', 'I am proud of you! You finished {a}.'],
   ['⭐', 'ممتاز! نجمة جديدة لك.', 'ممتاز! نجمة جديدة لكِ.', 'Excellent! A new star for you.'],
-  ['👣', 'خطوة جديدة! أنت تتقدم.', 'خطوة جديدة! أنتِ تتقدمين.', 'Another step! You are moving forward.'],
+  ['🪜', 'خطوة جديدة! أنت تتقدم.', 'خطوة جديدة! أنتِ تتقدمين.', 'Another step! You are moving forward.'],
 ];
 function praise(activity, done, total, student, lang) {
   const f = lang === 'ar' && student.gender === 'f';
