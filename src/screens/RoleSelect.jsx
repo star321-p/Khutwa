@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore, useT, actions } from '../store.js';
 import { AVATARS, COLORS } from '../data/seed.js';
-import { Avatar, LangToggle, useTheme } from '../components.jsx';
+import { Avatar, LangToggle, useTheme, Modal, ConfirmButton } from '../components.jsx';
 import { signup, login, passwordProblems, studentCodeLogin, normUser } from '../auth.js';
 import Terms from './Terms.jsx';
 
@@ -9,6 +9,7 @@ export default function RoleSelect() {
   const { t } = useT();
   const [role, setRole] = useState(null);
   const [terms, setTerms] = useState(false);
+  const [reset, setReset] = useState(false);
   const sync = useStore((s) => s.sync);
   const idle = useStore((s) => s.session.idleLogout);
 
@@ -42,8 +43,15 @@ export default function RoleSelect() {
         {sync.mode === 'db' ? (sync.ready ? t('syncedMode') : t('connecting')) : t('offlineMode')}
         <br />
         <button className="linkbtn" onClick={() => setTerms(true)}>📜 {t('termsTitle')}</button>
+        {sync.mode !== 'db' && (
+          <>
+            <br />
+            <button className="linkbtn" onClick={() => setReset(true)}>🔑 {t('forgotStartOver')}</button>
+          </>
+        )}
       </div>
       {terms && <Terms onClose={() => setTerms(false)} />}
+      {reset && <StartOver onClose={() => setReset(false)} />}
     </div>
   );
 }
@@ -256,5 +264,28 @@ function Personalize({ student }) {
       <div className="row" style={{ fontSize: 26, fontWeight: 800 }}><Avatar student={{ avatar, photo: student.photo }} /> {L(student.name)}</div>
       <button className="btn primary lg block" style={{ maxWidth: 360, minHeight: 72, fontSize: 24 }} onClick={finish}>{t('letsGo')} 🚀</button>
     </div>
+  );
+}
+
+/**
+ * Forgot the password? Passwords are stored only as salted hashes, so they cannot be recovered.
+ * On a device-only install (GitHub Pages / Android) the teacher can wipe this device and start fresh.
+ */
+function StartOver({ onClose }) {
+  const { t } = useT();
+  const wipe = () => {
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith('mysteps') || k.startsWith('khutwa')).forEach((k) => localStorage.removeItem(k));
+    } catch (e) { /* ignore */ }
+    window.location.reload();
+  };
+  return (
+    <Modal onClose={onClose}>
+      <h2>🔑 {t('forgotStartOver')}</h2>
+      <div className="info-box small">{t('forgotWhy')}</div>
+      <div className="warn-box">⚠️ {t('startOverWarn')}</div>
+      <ConfirmButton className="btn danger block lg" onConfirm={wipe} confirmText={`⚠️ ${t('tapAgain')}`}>🗑️ {t('startOverBtn')}</ConfirmButton>
+      <button className="btn block" style={{ marginTop: 10 }} onClick={onClose}>{t('cancel')}</button>
+    </Modal>
   );
 }

@@ -15,6 +15,10 @@ export const STRINGS = {
   logout: { ar: 'خروج', en: 'Log out' },
   holdToExit: { ar: 'اضغط مطولًا للخروج', en: 'Hold to exit' },
   // accounts & security
+  forgotStartOver: { ar: 'نسيت كلمة المرور؟ ابدأ من جديد على هذا الجهاز', en: 'Forgot the password? Start over on this device' },
+  forgotWhy: { ar: 'لا يمكن استرجاع كلمات المرور لأنها تُحفظ مشفّرة فقط (لحماية الحسابات). في هذه النسخة كل البيانات محفوظة على هذا الجهاز، لذلك يمكنك مسحها والبدء من جديد.', en: 'Passwords cannot be recovered because only an encrypted fingerprint is stored (to protect accounts). In this version all data is on this device, so you can wipe it and start fresh.' },
+  startOverWarn: { ar: 'سيتم حذف كل البيانات على هذا الجهاز: حسابات المعلمة والأهل، الطلاب، الجداول، التقارير والرسائل. لا يمكن التراجع.', en: 'All data on this device will be deleted: teacher and parent accounts, students, schedules, reports and messages. This cannot be undone.' },
+  startOverBtn: { ar: 'حذف كل شيء والبدء من جديد', en: 'Delete everything and start over' },
   signIn: { ar: 'تسجيل الدخول', en: 'Sign in' },
   signUp: { ar: 'حساب جديد', en: 'Create account' },
   username: { ar: 'اسم المستخدم', en: 'Username' },
